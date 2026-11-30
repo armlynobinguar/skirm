@@ -121,3 +121,22 @@ export function spatialOf(l: { x: number; z: number; yaw: number }, src: { x: nu
   const gain = (1 / (1 + b.dist * 0.35)) * (Math.abs(b.rel) > 90 ? 0.75 : 1);
   return { pan: Math.abs(pan) < 1e-9 ? 0 : pan, gain: Math.max(0.08, gain) };
 }
+
+export interface NearMark<T> {
+  of: T;
+  rel: number;
+  dist: number;
+}
+
+/**
+ * The nearest points within `range` tiles of the viewer, nearest first, at most `limit`, with their
+ * bearings (the visor's supply-drop pips).
+ */
+export function nearMarks<T extends { at: readonly [number, number] }>(from: { x: number; z: number }, yaw: number, points: readonly T[], range: number, limit: number): NearMark<T>[] {
+  const out: NearMark<T>[] = [];
+  for (const p of points) {
+    const b = bearingTo(from, { x: p.at[0], z: p.at[1] }, yaw);
+    if (b.dist <= range) out.push({ of: p, rel: b.rel, dist: b.dist });
+  }
+  return out.sort((a, b) => a.dist - b.dist).slice(0, limit);
+}
