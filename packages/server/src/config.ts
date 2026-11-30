@@ -183,7 +183,7 @@ export const envSchema = z
       .optional()
       .transform((v) => v === 'true'),
     /**
-     * Gasless onboarding (NEP-366 meta-transactions, docs/gasless.md): the api relays players'
+     * Gasless onboarding (NEP-366 meta-transactions, docs/legacy-near/gasless.md): the api relays players'
      * signed delegate actions from this account, which pays the gas. Both unset (the default): off.
      */
     RELAYER_ACCOUNT_ID: optional(),
@@ -202,7 +202,7 @@ export const envSchema = z
         return n;
       }),
     /**
-     * Agent accounts (docs/agent-accounts.md): the parent account that creates each agent's own
+     * Agent accounts (docs/legacy-near/agent-accounts.md): the parent account that creates each agent's own
      * NEAR account (`<agent>.<parent>`) and its full-access key. Both unset: the feature is off.
      * CUSTODIAL: the server holds every agent account's key (sealed with the KEK).
      */

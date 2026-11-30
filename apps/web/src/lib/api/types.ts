@@ -640,7 +640,7 @@ export interface RentalPass {
 }
 
 /**
- * An agent's own NEAR account (docs/agent-accounts.md). Custodial: the server holds its key and
+ * An agent's own NEAR account (docs/legacy-near/agent-accounts.md). Custodial: the server holds its key and
  * spends under `capYocto` per match; the owner funds it from their wallet and can withdraw the rest.
  */
 export interface AgentAccount {

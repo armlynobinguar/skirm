@@ -37,5 +37,12 @@ export default defineConfig({
         timeout: 240_000,
         stdout: 'ignore',
         stderr: 'pipe',
+        // The specs still cover the legacy NEAR flows (wallet, market), so the e2e build turns NEAR on
+        // unless NEXT_PUBLIC_NEAR_ENABLED is set (for example to 0).
+        env: Object.fromEntries(
+          Object.entries({ ...process.env, NEXT_PUBLIC_NEAR_ENABLED: process.env.NEXT_PUBLIC_NEAR_ENABLED ?? '1' }).filter(
+            (e): e is [string, string] => e[1] !== undefined,
+          ),
+        ),
       },
 });

@@ -108,7 +108,7 @@ export interface ApiDeps {
     agentAccounts?: AgentAccountsChain;
   };
   /**
-   * Gasless onboarding (POST /relay, docs/gasless.md): the relayer, skirm's contract ids and the
+   * Gasless onboarding (POST /relay, docs/legacy-near/gasless.md): the relayer, skirm's contract ids and the
    * free quota. Absent (RELAYER_* unset): the relay routes are off and nothing else changes.
    */
   relay?: RelayDeps;

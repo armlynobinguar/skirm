@@ -1,4 +1,4 @@
-// What gasless onboarding (docs/gasless.md) may relay. The relayer pays gas for a player's first few
+// What gasless onboarding (docs/legacy-near/gasless.md) may relay. The relayer pays gas for a player's first few
 // transactions to skirm's own contracts, so every SignedDelegate is checked here before the relayer
 // signs anything:
 //

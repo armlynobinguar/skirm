@@ -219,7 +219,7 @@ export interface EffectiveCall {
 
 /**
  * The call a transaction makes. A plain transaction is its own call. A meta-transaction that one of
- * `relayers` (skirm's own relayer account, docs/gasless.md) sent is the call inside its delegate:
+ * `relayers` (skirm's own relayer account, docs/legacy-near/gasless.md) sent is the call inside its delegate:
  * the player signed that, the relayer only paid the gas. Relayers outside the list are not
  * unwrapped, so their transactions keep failing the signer check exactly as before.
  */

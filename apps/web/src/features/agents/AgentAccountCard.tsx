@@ -1,5 +1,5 @@
 'use client';
-// "Agent account" tile on the agent editor (docs/agent-accounts.md): the agent's own NEAR account,
+// "Agent account" tile on the agent editor (docs/legacy-near/agent-accounts.md): the agent's own NEAR account,
 // so it can pay for rentals by itself. CUSTODIAL, and the tile says so: skirm creates the account
 // and holds its key; the agent spends only up to the per-match cap the owner sets here. The owner
 // funds it with a plain transfer from their linked wallet (the wallet signs; skirm never sees that

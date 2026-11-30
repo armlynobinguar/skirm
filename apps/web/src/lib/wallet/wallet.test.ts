@@ -20,6 +20,7 @@ const c = config.near.contracts;
 describe('contract calls', () => {
   it('defaults to the testnet deployment', () => {
     expect(config.near).toEqual({
+      enabled: false,
       network: 'testnet',
       rpcUrl: 'https://test.rpc.fastnear.com',
       contracts: {

@@ -1,4 +1,4 @@
-// The relayer behind gasless onboarding (NEP-366, docs/gasless.md): wraps a player's SignedDelegate
+// The relayer behind gasless onboarding (NEP-366, docs/legacy-near/gasless.md): wraps a player's SignedDelegate
 // in a transaction signed by the relayer account (RELAYER_ACCOUNT_ID / RELAYER_PRIVATE_KEY), which
 // pays the gas. The player's attached deposits still come from the player's own account.
 //

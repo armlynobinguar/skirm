@@ -1,4 +1,4 @@
-// Gasless onboarding (docs/gasless.md): skirm's relayer pays the gas of a player's first few
+// Gasless onboarding (docs/legacy-near/gasless.md): skirm's relayer pays the gas of a player's first few
 // transactions to skirm's contracts. The wallet signs a NEP-366 delegate action instead of a
 // transaction, the web posts it here, and the relayer wraps it in a transaction of its own.
 //

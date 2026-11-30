@@ -82,7 +82,7 @@ async function main(): Promise<void> {
       ...(near.agentAccounts ? { agentAccounts: near.agentAccounts } : {}),
       ...(backingContract ? { backing: new RpcBackingTxReader(near.rpc, backingContract) } : {}),
     },
-    // Gasless onboarding: only with RELAYER_ACCOUNT_ID and RELAYER_PRIVATE_KEY set (docs/gasless.md).
+    // Gasless onboarding: only with RELAYER_ACCOUNT_ID and RELAYER_PRIVATE_KEY set (docs/legacy-near/gasless.md).
     ...(near.relayer
       ? {
           relay: {

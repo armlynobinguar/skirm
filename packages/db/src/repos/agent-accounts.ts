@@ -1,4 +1,4 @@
-// Agent accounts (docs/agent-accounts.md): an agent's own custodial NEAR account, its sealed key and
+// Agent accounts (docs/legacy-near/agent-accounts.md): an agent's own custodial NEAR account, its sealed key and
 // the owner's per-match spend cap, plus every payment the account makes.
 //
 // The cap is enforced here, atomically: reserveRent locks the account's row (SELECT … FOR UPDATE),

@@ -1,4 +1,4 @@
-// Gasless onboarding, server side (docs/gasless.md): the strict SignedDelegate decoder against
+// Gasless onboarding, server side (docs/legacy-near/gasless.md): the strict SignedDelegate decoder against
 // delegates near-api-js builds and signs, the conversion the relayer sends (byte-identical), the
 // relayer over a stubbed account and RPC (no network, no real key), and deposit verification of a
 // relayed meta-transaction.

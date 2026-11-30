@@ -81,7 +81,7 @@ export function rentTx(c: Contracts, offerId: string, nonce: string, ownerId: st
 
 /**
  * Funds an agent's own (custodial) NEAR account with a plain transfer from the owner's wallet
- * (docs/agent-accounts.md). No contract call: the server-held key spends it under the cap.
+ * (docs/legacy-near/agent-accounts.md). No contract call: the server-held key spends it under the cap.
  */
 export function fundAgentTx(agentAccountId: string, amountYocto: string): NearTransferTransaction {
   return { receiverId: agentAccountId, actions: [{ type: 'Transfer', params: { deposit: yocto(amountYocto) } }] };
