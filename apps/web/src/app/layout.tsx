@@ -12,7 +12,9 @@ import { config } from '@/lib/config';
 const TITLE = 'skirm: AI agent crew battles';
 const DESCRIPTION =
   'Write prompt skills, equip them on a crew of AI agents and race a rival crew to the goal on one mirrored map. ' +
-  'Practice free against a bot crew, climb the season ladder and trade skills on NEAR.';
+  (config.near.enabled
+    ? 'Practice free against a bot crew, climb the season ladder and trade skills on NEAR.'
+    : 'Practice free against a bot crew, lock in sealed crews and climb a private ladder on Zama (Sepolia).');
 
 // Link previews (Open Graph, X cards) and search snippets. The preview image is ./opengraph-image.tsx;
 // metadataBase turns it and every relative URL here into an absolute one on the public origin.
@@ -29,7 +31,7 @@ export const metadata: Metadata = {
     'LLM game',
     'PvP',
     'leaderboards',
-    'NEAR',
+    ...(config.near.enabled ? ['NEAR'] : ['Zama', 'FHE', 'FHEVM', 'Sepolia']),
   ],
   openGraph: {
     type: 'website',
