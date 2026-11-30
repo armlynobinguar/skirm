@@ -3,6 +3,7 @@
 // visor). The 3D cam draws the world from its eyes (chase3d, mode 'visor'); this draws skirm's
 // Tactical HUD frame over it: corner brackets, a compass tape that turns with the view, a marker
 // for the delivery point, a cut reticle, and the inner voice from what the agent is going for.
+// Peek (./peek): hold Q or a crewmate's button to look through that crewmate's visor for a moment.
 // Supply drops: the nearest tools on the ground get their own pips on the tape (Sandbags · 3 m),
 // and the tool the agent carries shows in a kit chip with what it does.
 // The compass reads the camera through `view` every animation frame and moves the DOM directly,
@@ -27,11 +28,17 @@ export interface VisorProps {
   mapId: string;
   /** Where the camera looks right now (written by the 3D cam each frame). */
   view: { current: CamView | null };
+  /** Crewmates to peek through (empty: no peek bar). */
+  mates?: readonly { id: string; name: string }[];
+  /** The crewmate being peeked through (then `agent` is that crewmate). */
+  peeking?: string | null;
+  /** Start (id) or end (null) a peek. */
+  onPeek?: (id: string | null) => void;
   /** Tools from supply drops lying on the map (the frame's `tools`). */
   tools?: readonly { at: [number, number]; kind: ToolKind }[];
 }
 
-export function Visor({ agent, team, mapId, view, tools = [] }: VisorProps) {
+export function Visor({ agent, team, mapId, view, mates = [], peeking = null, onPeek, tools = [] }: VisorProps) {
   const def = mapV2(mapId);
   const item = def?.item ?? 'Item';
   const deliverTo = def?.deliverTo ?? 'Drop point';
@@ -126,6 +133,48 @@ export function Visor({ agent, team, mapId, view, tools = [] }: VisorProps) {
         </div>
       ) : null}
       <div className={c.reticle} aria-hidden="true" />
+      {peeking ? (
+        <div className={c.peekTag} data-testid="v2-visor-peek-tag">
+          Peek · {agent.name}&rsquo;s visor
+        </div>
+      ) : null}
+      {mates.length && onPeek ? (
+        <div className={c.peek} role="group" aria-label="Peek through a crewmate (hold)" data-testid="v2-visor-peek">
+          <span className="sk-kick">Peek · hold Q</span>
+          {mates.map((m) => {
+            const end = () => onPeek(null);
+            return (
+              <button
+                key={m.id}
+                type="button"
+                className={c.peekBtn}
+                aria-pressed={peeking === m.id}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  onPeek(m.id);
+                }}
+                onPointerUp={end}
+                onPointerLeave={end}
+                onPointerCancel={end}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    onPeek(m.id);
+                  }
+                }}
+                onKeyUp={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') end();
+                }}
+                onBlur={end}
+                data-testid={`v2-visor-peek-${m.id}`}
+              >
+                {m.name}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       <p className={c.voice} aria-live="polite" data-testid="v2-visor-voice">
         <span>{voice.kick}</span>
         {voice.text}
