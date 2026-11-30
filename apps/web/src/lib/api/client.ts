@@ -343,7 +343,7 @@ export interface ApiClient {
 
   /** GET /relay: is gasless onboarding on, and how many free transactions the caller has left. */
   relayStatus(): Promise<RelayStatus>;
-  /** POST /relay: a base64 SignedDelegate the relayer sends and pays the gas for (docs/gasless.md). */
+  /** POST /relay: a base64 SignedDelegate the relayer sends and pays the gas for (docs/legacy-near/gasless.md). */
   relay(signedDelegate: string): Promise<RelayResponse>;
 
   /** GET /external-agents: the caller's own programs (bring your own agent). */

@@ -101,7 +101,7 @@ export function createNearAdapters(
     config.RELAYER_ACCOUNT_ID && config.RELAYER_PRIVATE_KEY
       ? new NearMetaTxRelayer(config.RELAYER_ACCOUNT_ID, config.RELAYER_PRIVATE_KEY, rpc)
       : undefined;
-  // Deposits and rentals the relayer sent for a player count as the player's (docs/gasless.md).
+  // Deposits and rentals the relayer sent for a player count as the player's (docs/legacy-near/gasless.md).
   const relayers = relayer ? [relayer.relayerId] : [];
   return {
     ...(relayer ? { relayer } : {}),

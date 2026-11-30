@@ -14,6 +14,7 @@ import {
   type Unlock,
 } from '@skirm/shared';
 import { formatNear, parseNear } from '@/lib/constants';
+import { config } from '@/lib/config';
 import type { GatedAction, SkillBody, SkillStatus } from '@/lib/api/types';
 
 export { TAGS };
@@ -51,6 +52,11 @@ export { fmtInt };
 export function near(yocto: string | bigint | null | undefined, decimals = 4): string {
   if (yocto === null || yocto === undefined) return '';
   return `${formatNear(yocto, decimals)} NEAR`;
+}
+
+/** A skill creator as the Exchange names them: the NEAR account with NEAR on, else the handle. */
+export function creatorName(a: { handle: string; nearAccountId?: string | null }): string {
+  return (config.near.enabled ? a.nearAccountId : null) ?? a.handle;
 }
 
 /** "5%" from basis points, two decimals at most ("7.5%"). */

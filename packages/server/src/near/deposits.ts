@@ -94,7 +94,7 @@ export class RpcDepositVerifier implements DepositVerifier {
     private readonly rpc: NearRpc,
     private readonly depositsContract: string,
     private readonly creditsPerNear: number,
-    /** Relayer accounts whose meta-transactions count as the player's own (docs/gasless.md). */
+    /** Relayer accounts whose meta-transactions count as the player's own (docs/legacy-near/gasless.md). */
     private readonly relayers: readonly string[] = [],
   ) {}
 

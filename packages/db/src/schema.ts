@@ -475,7 +475,7 @@ export const rentals = pgTable(
 // ---------- Agent accounts ----------
 
 /**
- * An agent's own NEAR account (docs/agent-accounts.md). CUSTODIAL: the server created it and holds
+ * An agent's own NEAR account (docs/legacy-near/agent-accounts.md). CUSTODIAL: the server created it and holds
  * its full-access key, sealed with the vault's KEK (AAD `skirm/secret/v1:agent-key:<near id>`); the
  * key never leaves the api in plain form. `cap_yocto` is the owner's per-match spend cap: what the
  * account may commit to passes for a match not played yet (0 = spending off).
@@ -1767,7 +1767,7 @@ export const backingPayouts = pgTable(
 
 /**
  * Meta-transactions (NEP-366) the api relayed for a player, paid by skirm's relayer account
- * (docs/gasless.md). One row per SignedDelegate (`delegate_hash`, sha256 hex, is unique, so the
+ * (docs/legacy-near/gasless.md). One row per SignedDelegate (`delegate_hash`, sha256 hex, is unique, so the
  * same delegate is never relayed twice). A row counts towards the player's free quota while it is
  * `pending` or `sent`; `failed` means the relayer's transaction never reached the chain, so the
  * slot is given back. The quota counts the skirm account and the NEAR account alike, so

@@ -1,4 +1,4 @@
-// Agent accounts over the api (docs/agent-accounts.md): the off switch, ownership on every route,
+// Agent accounts over the api (docs/legacy-near/agent-accounts.md): the off switch, ownership on every route,
 // creation through the fake chain, the per-match spend cap (including concurrent spends), rentals
 // paid by an agent's own account, withdrawals, and the custodial key never leaving the server.
 import { agentAccounts, sealedKeyOf } from '@skirm/db';

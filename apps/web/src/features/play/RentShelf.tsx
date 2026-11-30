@@ -17,6 +17,7 @@ import c from '@/features/agents/crew.module.css';
 import { agentBone, agentColour } from '@/features/agents/agentView';
 import { devTxHash } from '@/features/skills/lib';
 import { useToast } from '@/components/toast/ToastProvider';
+import { config } from '@/lib/config';
 import { useSession } from '@/lib/auth/session';
 import { ApiError } from '@/lib/api/errors';
 import { qk } from '@/lib/api/queries';
@@ -89,7 +90,7 @@ function savePending(p: Pending | null): void {
 /** Api refusals that will not change on a retry: drop the pending payment so the next click pays afresh. */
 const isFinal = (err: unknown) => err instanceof ApiError && (err.status === 409 || err.status === 422 || err.status === 402 || err.status === 403);
 
-export function RentShelf({
+function RentShelfNear({
   passes,
   picked,
   onToggle,
@@ -230,4 +231,9 @@ export function RentShelf({
       ) : null}
     </section>
   );
+}
+
+/** Rentals are paid in NEAR: nothing renders (and no api call) while config.near.enabled is off. */
+export function RentShelf(props: Parameters<typeof RentShelfNear>[0]) {
+  return config.near.enabled ? <RentShelfNear {...props} /> : null;
 }

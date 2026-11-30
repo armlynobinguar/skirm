@@ -1,13 +1,21 @@
 import { act, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { arenaStore } from '@/features/arena/store';
 import { ApiError } from '@/lib/api/errors';
 import { FakeRealtime } from '@/test/fakeRealtime';
 import { v2DebriefFixture, v2FrameFixture, v2MatchRecordFixture } from '@/test/fixtures';
+import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { V2ResultScreen } from './Ended';
 
 afterEach(() => arenaStore().setLive(null));
+// The registry line is a NEAR feature: these run with it on (off by default).
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const soonCount = () => document.querySelectorAll('[data-soon]').length;
 
@@ -153,6 +161,16 @@ describe('v2 result screen', () => {
       api: { v2Match: async () => v2MatchRecordFixture({ registry: { status: 'recorded', txHash: 'Fx9' } }) },
     });
     expect(await screen.findByTestId('v2-registry')).toHaveTextContent('✓ Result · Elo · replay hash → registry.playskirm.testnet · tx Fx9');
+  });
+
+  it('with NEAR off (the default) shows no registry line and no NEAR text', async () => {
+    config.near.enabled = false;
+    renderWithProviders(<V2ResultScreen matchId="mat_v2" />, {
+      api: { v2Match: async () => v2MatchRecordFixture({ registry: { status: 'recorded', txHash: 'Fx9' } }) },
+    });
+    expect(await screen.findByTestId('v2-verdict')).toBeInTheDocument();
+    expect(screen.queryByTestId('v2-registry')).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/NEAR|\.testnet|nearblocks/);
   });
 
   it("uses this tab's debrief and last frame when the record is not there yet", async () => {

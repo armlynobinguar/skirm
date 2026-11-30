@@ -1,4 +1,4 @@
-// Agent accounts (docs/agent-accounts.md): each agent can get its own NEAR account,
+// Agent accounts (docs/legacy-near/agent-accounts.md): each agent can get its own NEAR account,
 // `<agent id>.<AGENT_ACCOUNTS_PARENT>`, that pays for things by itself (agent rentals through
 // `market.rent`). CUSTODIAL by design: `market.rent` is payable and function-call access keys
 // cannot attach a deposit, so the agent account needs a full-access key, and the server creates and

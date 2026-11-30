@@ -1,7 +1,7 @@
 // Outside dev mode (here: privy auth) M01 links with a NEP-413 proof and S10 signs buy / list in the
 // wallet before telling the api. FakeWallet stands in for NEAR Connect.
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ApiClient } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { config } from '@/lib/config';
@@ -12,6 +12,14 @@ import { renderWithProviders } from '@/test/render';
 import { ConnectWalletModal } from './ConnectWalletModal';
 import { SkillDetailScreen } from './SkillDetailScreen';
 import { ME_ID, SKILL_ID, marketCardFixture, marketDetailFixture } from './testFixtures';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const c = config.near.contracts;
 const linked = () =>

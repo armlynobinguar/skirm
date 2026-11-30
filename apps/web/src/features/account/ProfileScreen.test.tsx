@@ -1,10 +1,19 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
 import { PREFERENCES_KEY, preferencesStore } from '@/lib/preferences';
 import { agentFixture, meFixture, myMatchFixture } from '@/test/fixtures';
+import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { ProfileScreen } from './ProfileScreen';
+
+// These flows are NEAR features: turn the legacy integration on (it is off by default).
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const base = {
   me: async () => meFixture(),
@@ -220,6 +229,24 @@ describe('S16 Profile', () => {
     await user.keyboard('{Escape}');
     expect(screen.queryByTestId('m01-connect-wallet')).not.toBeInTheDocument();
     expect(screen.getByTestId('s16-connect-wallet')).toHaveFocus();
+  });
+
+  it('with NEAR off shows no NEAR wallet card, royalties or NEAR text', async () => {
+    config.near.enabled = false;
+    renderWithProviders(<ProfileScreen />, {
+      handle: 'ada',
+      api: {
+        ...base,
+        me: async () => ({
+          ...meFixture({ account: { id: 'acc', handle: 'ada', nearAccountId: 'ada.testnet', createdAt: '2026-11-10T08:00:00.000Z' } }),
+          royaltiesYocto: '120000000000000000000001',
+        }),
+      },
+    });
+    expect(await screen.findByTestId('s16-joined')).toBeInTheDocument();
+    expect(screen.queryByTestId('s16-wallet')).toBeNull();
+    expect(screen.queryByTestId('s16-royalties')).toBeNull();
+    expect(screen.getByTestId('screen-s16')).not.toHaveTextContent(/NEAR|\.testnet/);
   });
 
   it('shows Joined and Royalties earned from /me', async () => {

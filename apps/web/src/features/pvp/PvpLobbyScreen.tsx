@@ -9,6 +9,8 @@
 // hold: every tick at the crew's talk rates (Standard in ranked), the unused part returned.
 // The season (GET /seasons/current) gives the pool, its split, the countdown and the top 10; the pool
 // says "local" while it is kept offchain. Earn-back shows season prizes won and agent rentals earned.
+// Prizes, sales and rentals are paid in NEAR: with config.near.enabled off (the default) the hub shows
+// no earn-back, no prize pool and no pool shares, only the season, its countdown and the standings.
 // Ranked plays Normal; casual picks of map and difficulty start from the atlas. Draft is a casual
 // queue (`v2_queue {draft: true}`) that pairs only with other draft searches: after accept each crew
 // bans one of the rival's equipped skills (the match screen's ban phase), then lock-in.
@@ -36,6 +38,7 @@ import type { Agent, CurrentSeason, EarnBack, Standing, V2LiveMatch } from '@/li
 import type { OutgoingMessage } from '@/lib/realtime/client';
 import type { V2EndReason } from '@/lib/realtime/protocol';
 import { useRealtimeMessage, useRealtimeStatus } from '@/lib/realtime/hooks';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi, useRealtime } from '@/lib/services';
 import { zamaConfig } from '@/lib/zama/config';
@@ -350,7 +353,7 @@ function Lobby() {
               <b data-testid="s11-position">{position ? `#${position}` : '—'}</b>
             </div>
           </div>
-          <EarnBackPanel />
+          {config.near.enabled ? <EarnBackPanel /> : null}
           <span className={h.chip} data-testid="s11-credits-chip">
             <Icon name="credits" size={14} />
             {me.data ? `${fmt(me.data.credits.available)} credits to spend` : 'Credits…'}
@@ -542,7 +545,7 @@ function Lobby() {
             Tournaments
           </ButtonLink>
           <ButtonLink href={routes.verify()} size="sm" data-testid="s11-more-verify">
-            Verify a match on NEAR
+            {config.near.enabled ? 'Verify a match on NEAR' : 'Verify a match'}
           </ButtonLink>
           {zamaConfig.enabled ? (
             <ButtonLink href={routes.fog()} size="sm" data-testid="s11-more-fog">
@@ -639,6 +642,7 @@ type SeasonQuery = ReturnType<typeof useCurrentSeason>;
 function PoolPanel({ season }: { season: SeasonQuery }) {
   const d = season.data?.season;
   const now = useNow(1000, d?.status === 'open');
+  if (!config.near.enabled) return <SeasonClock season={season} now={now} />;
   return (
     <section className={`sk-panel ${h.pool}`} aria-labelledby="s11-pool" data-rise style={{ '--rise-i': 1 } as CSSProperties}>
       <span id="s11-pool" className="sk-kick">
@@ -694,12 +698,43 @@ function PoolPanel({ season }: { season: SeasonQuery }) {
   );
 }
 
+/** NEAR off: the season and its countdown, no prize pool (prizes are paid in NEAR). */
+function SeasonClock({ season, now }: { season: SeasonQuery; now: number }) {
+  const d = season.data?.season;
+  return (
+    <section className={`sk-panel ${h.pool}`} aria-labelledby="s11-pool" data-testid="s11-season-clock" data-rise style={{ '--rise-i': 1 } as CSSProperties}>
+      <span id="s11-pool" className="sk-kick">
+        Season {d?.number ?? '…'}
+      </span>
+      <QueryView query={season} loading={<Skeleton rows={2} label="Loading the season" />}>
+        {({ season: ssn }) => {
+          const left = Date.parse(ssn.endsAt) - now;
+          return (
+            <>
+              <span className={h.note}>Ranked results feed a private ladder on Sepolia: ratings stay encrypted, only tiers show.</span>
+              <dl className={h.split}>
+                <div>
+                  <dt>Ends in</dt>
+                  <dd className="sk-mono" data-testid="s11-pool-ends">
+                    {ssn.status === 'open' ? (left > 0 ? fmtCountdown(left) : 'Ending now') : 'Ended'}
+                  </dd>
+                </div>
+              </dl>
+            </>
+          );
+        }}
+      </QueryView>
+    </section>
+  );
+}
+
 /** The season's top 10 (the paid places): place, handle, points and the place's share of the pool. */
 function Ladder({ season }: { season: SeasonQuery }) {
   return (
     <section className="sk-panel" aria-labelledby="s11-ladder" data-testid="s11-ladder" data-rise style={{ '--rise-i': 2 } as CSSProperties}>
       <span id="s11-ladder" className="sk-kick">
-        <b>Season {season.data?.season.number ?? '…'}</b> · top {season.data?.season.splitBps.length ?? LADDER_SIZE} paid
+        <b>Season {season.data?.season.number ?? '…'}</b> · top {season.data?.season.splitBps.length ?? LADDER_SIZE}
+        {config.near.enabled ? ' paid' : ''}
       </span>
       <QueryView
         query={season}
@@ -736,7 +771,7 @@ function LadderRow({ r, split, you, gap = false }: { r: Standing; split: readonl
       <span className={h.p}>{String(r.rank).padStart(2, '0')}</span>
       <b>{r.account.handle}</b>
       <span className={h.e}>{fmt(r.points)} pts</span>
-      <span className={h.pz}>{share === null ? '—' : `${share}%`}</span>
+      {config.near.enabled ? <span className={h.pz}>{share === null ? '—' : `${share}%`}</span> : null}
     </li>
   );
 }

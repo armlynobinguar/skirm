@@ -19,12 +19,30 @@ import { useSession } from '@/lib/auth/session';
 import { formatNear, parseNear } from '@/lib/constants';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
+import { config as appConfig } from '@/lib/config';
 import s from '@/features/pvp/pvp.module.css';
 import { BackForm, ProgressBar, RoundSummary } from './BackRound';
 import { capX, money, sharePct, useBackingWrite } from './lib';
 import b from './backing.module.css';
 
+/** /backing. Backing runs on NEAR only: with NEAR off (the default) a short notice links back. */
 export function BackingScreen() {
+  return appConfig.near.enabled ? <Backing /> : <BackingUnavailable />;
+}
+
+function BackingUnavailable() {
+  return (
+    <div className={s.page} data-testid="screen-backing">
+      <section className={s.card} data-testid="backing-unavailable">
+        <h1 className="app-h1">Back a writer</h1>
+        <p className={s.lede}>Backing is not available right now.</p>
+        <ButtonLink href={routes.market()}>Go to the Exchange</ButtonLink>
+      </section>
+    </div>
+  );
+}
+
+function Backing() {
   const api = useApi();
   const { status } = useSession();
   const me = useMe();

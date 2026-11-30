@@ -43,7 +43,7 @@ export const routes = {
   matchReplay: (matchId: string, tick?: number) => `/matches/${e(matchId)}${tick !== undefined ? `?t=${tick}` : ''}#replay`,
   /** A shared replay link (public; the whole board only). */
   replay: (shareId: string) => `/replays/${e(shareId)}`,
-  /** Check a match against the NEAR registry in the browser (`?id=` prefills and runs it). Public. */
+  /** Check a sealed match against Zama (Sepolia) in the browser (`?id=` prefills and runs it). Public. */
   verify: (matchId?: string) => `/verify${matchId ? `?id=${e(matchId)}` : ''}`,
   /** Fog Skirm (Zama, Sepolia): the lobby, or one game by its on-chain id (`?game=`). */
   fog: (gameId?: string) => `/fog${gameId ? `?game=${e(gameId)}` : ''}`,
@@ -106,8 +106,8 @@ const SCREENS: { re: RegExp; key: string; title: string; sub: string; back: stri
   { re: /^\/tournaments\//, key: 'tournament', title: 'Bracket', sub: '// single elimination', back: routes.tournaments() },
   { re: /^\/replays\/[^/]+\/?$/, key: 'replay', title: 'Replay', sub: '// shared', back: routes.pvp() },
   { re: /^\/fog\/?$/, key: 'fog', title: 'Fog Skirm', sub: '// hidden on chain', back: routes.pvp() },
-  { re: /^\/verify\/?$/, key: 'verify', title: 'Verify', sub: '// match vs NEAR', back: routes.pvp() },
-  { re: /^\/matches\/[^/]+\/result\/?$/, key: 'match-result', title: 'Debrief', sub: '// replay hash on NEAR', back: routes.pvp() },
+  { re: /^\/verify\/?$/, key: 'verify', title: 'Verify', sub: '// sealed on Zama', back: routes.pvp() },
+  { re: /^\/matches\/[^/]+\/result\/?$/, key: 'match-result', title: 'Debrief', sub: '// replay + proof', back: routes.pvp() },
   { re: /^\/matches(\/|$)/, key: 'match', title: 'Live', sub: '// 2 s ticks', back: routes.pvp() },
   { re: /^\/leaderboards(\/|$)/, key: 'ladder', title: 'Leaderboards', sub: '// season', back: routes.home() },
   { re: /^\/docs(\/[^/]+)?\/?$/, key: 'docs', title: 'Docs', sub: '// how skirm works', back: routes.home() },
@@ -116,7 +116,7 @@ const SCREENS: { re: RegExp; key: string; title: string; sub: string; back: stri
   { re: /^\/market(\/|$)/, key: 'market', title: 'Exchange', sub: '// proof first', back: routes.home() },
   { re: /^\/backing\/?$/, key: 'backing', title: 'Backing', sub: '// share of royalties', back: routes.market() },
   { re: /^\/skills(\/|$)/, key: 'skills', title: 'Skills', sub: '// your strategies', back: routes.home() },
-  { re: /^\/account\/credits\/?$/, key: 'credits', title: 'Credits', sub: '// NEAR top-ups', back: routes.account() },
+  { re: /^\/account\/credits\/?$/, key: 'credits', title: 'Credits', sub: '// balance + cSKIRM', back: routes.account() },
   { re: /^\/account(\/|$)/, key: 'account', title: 'Profile', sub: '// you', back: routes.home() },
 ];
 

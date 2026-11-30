@@ -2,13 +2,22 @@
 // (needs a linked NEAR account), the per-match cap, funding through the wallet as a plain transfer
 // (FakeWallet stands in for NEAR Connect) and withdrawing to the linked account.
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ApiClient } from '@/lib/api/client';
 import type { AgentAccount } from '@/lib/api/types';
 import { meFixture } from '@/test/fixtures';
 import { FakeWallet } from '@/test/fakeWallet';
+import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { AgentAccountCard } from './AgentAccountCard';
+
+// These flows are NEAR features: turn the legacy integration on (it is off by default).
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const ONE = '1000000000000000000000000';
 const ACCOUNT: AgentAccount = {

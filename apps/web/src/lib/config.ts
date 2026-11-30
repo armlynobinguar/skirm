@@ -15,8 +15,8 @@ export interface WebConfig {
   /**
    * `dev`: a handle kept in localStorage is sent as `x-dev-user` (REST) and `devUser` (WS).
    * `privy`: a Privy access token (JWT) is sent as `Authorization: Bearer` / `token`
-   * (src/lib/auth/privy.ts, PrivyRoot.tsx). Outside dev mode money and ownership go through the
-   * player's NEAR wallet (src/lib/wallet).
+   * (src/lib/auth/privy.ts, PrivyRoot.tsx). On-chain play goes through Zama (src/lib/zama); the
+   * legacy NEAR wallet (src/lib/wallet) is used only when `near.enabled`.
    */
   authMode: AuthMode;
   /** Privy app id (privy mode). Empty: the Privy buttons explain that sign-in is not set up. */
@@ -31,6 +31,11 @@ export interface WebConfig {
 export type NearNetwork = 'testnet' | 'mainnet';
 
 export interface NearConfig {
+  /**
+   * NEXT_PUBLIC_NEAR_ENABLED=1|true brings back the legacy NEAR integration (wallet, NFT market,
+   * deposits, backing, rentals, agent accounts). Off by default: skirm runs on Zama (Sepolia).
+   */
+  enabled: boolean;
   network: NearNetwork;
   /** JSON-RPC endpoint for read-only calls (e.g. `view_account` for the header's NEAR balance). */
   rpcUrl: string;
@@ -51,6 +56,7 @@ export const config: WebConfig = {
   privyClientId: process.env.NEXT_PUBLIC_PRIVY_CLIENT_ID || '',
   sampleMatchId: (process.env.NEXT_PUBLIC_SAMPLE_MATCH_ID || '').trim(),
   near: {
+    enabled: ['1', 'true'].includes((process.env.NEXT_PUBLIC_NEAR_ENABLED || '').trim()),
     network: process.env.NEXT_PUBLIC_NEAR_NETWORK === 'mainnet' ? 'mainnet' : 'testnet',
     // FastNEAR, the api's default (packages/server NEAR_RPC_URL).
     rpcUrl:

@@ -404,9 +404,9 @@ on the coprocessor: 20,000,000 total, 5,000,000 sequential depth):
 Every call is under 8% of the per-transaction HCU budget and 14% of the depth budget, and the cost
 of a bid does not grow with the number of bidders.
 
-**Known limits.** One open auction per skill version, and no fixed-price NEAR listing beside it (the
-api refuses both). With NEAR ops on, the skill token itself still sits with the seller on NEAR: the
-auction moves the Exchange's ownership record; moving the NEAR token is left to a follow-up. An
+**Known limits.** One open auction per skill version, and no fixed-price listing beside it (the
+api refuses both). The auction moves the Exchange's ownership record; with the legacy integration
+on (`NEAR_ENABLED`), moving its skill token is left to a follow-up. An
 auction nobody finalizes stays in `Closing` (anyone can finalize; the seller has the incentive).
 
 ## BenchmarkSeeds: hidden benchmark seeds drawn on chain

@@ -1,4 +1,4 @@
-// Gasless onboarding on the web side (docs/gasless.md). A player's first few transactions to skirm's
+// Gasless onboarding on the web side (docs/legacy-near/gasless.md). A player's first few transactions to skirm's
 // contracts can have their gas paid by skirm: the wallet signs a NEP-366 delegate action instead of
 // a transaction, and the api's relayer (POST /relay) sends it. Attached deposits (the price, the
 // top-up) still come from the player's account.

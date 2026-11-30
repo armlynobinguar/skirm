@@ -9,6 +9,7 @@ import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';
 import { Showreel } from '@/features/play/Showreel';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { ButtonLink } from '../ButtonLink';
 import { Skeleton } from '../states/Skeleton';
@@ -49,7 +50,14 @@ interface Pitch {
   lines: string[];
 }
 
-const PITCHES: { test: RegExp; pitch: Pitch }[] = [
+/** Where ranked results go: the NEAR registry (legacy), else Zama's private ladder on Sepolia. */
+const rankedProof = () =>
+  config.near.enabled
+    ? 'Every ranked result is written to NEAR, where anyone can check it.'
+    : 'Ranked results go to a private ladder on Sepolia: your rating stays encrypted, only your tier shows.';
+
+/** A line is text, or a function read on render (copy that depends on runtime config). */
+const PITCHES: { test: RegExp; pitch: { title: string; lines: Array<string | (() => string)> } }[] = [
   {
     test: /^\/(play|maps\/[^/]+\/crew)(\/|$)/,
     pitch: {
@@ -66,7 +74,7 @@ const PITCHES: { test: RegExp; pitch: Pitch }[] = [
       title: 'Ranked and private matches',
       lines: [
         'Queue against another crew, matched by Elo, or open a private lobby for a friend.',
-        'Every ranked result is written to NEAR, where anyone can check it.',
+        rankedProof,
       ],
     },
   },
@@ -99,7 +107,8 @@ const PITCHES: { test: RegExp; pitch: Pitch }[] = [
 ];
 
 function pitchFor(pathname: string): Pitch | undefined {
-  return PITCHES.find((p) => p.test.test(pathname))?.pitch;
+  const pitch = PITCHES.find((p) => p.test.test(pathname))?.pitch;
+  return pitch && { ...pitch, lines: pitch.lines.map((l) => (typeof l === 'function' ? l() : l)) };
 }
 
 export function RequireSession({ children }: { children: ReactNode }) {

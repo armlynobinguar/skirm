@@ -1,4 +1,4 @@
-// Gasless onboarding's quota (docs/gasless.md): every meta-transaction the api relays for a player
+// Gasless onboarding's quota (docs/legacy-near/gasless.md): every meta-transaction the api relays for a player
 // is a `relayed_txs` row. reserve() takes a slot under a lock on the account row, so two requests at
 // once cannot both take the last free slot; the api then relays and marks the row sent or failed.
 // A failed row can be reserved again (the same signed delegate, retried); a row left `pending` (the

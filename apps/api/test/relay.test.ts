@@ -1,4 +1,4 @@
-// Gasless onboarding over the api (POST /relay, docs/gasless.md): the disabled default, the happy path
+// Gasless onboarding over the api (POST /relay, docs/legacy-near/gasless.md): the disabled default, the happy path
 // with a fake relayer and chain, every refusal (signer, receiver, method, action, gas, signature,
 // expiry, key, nonce, quota, duplicates) and what a failed relay does to the quota. Delegates are
 // built and signed with near-api-js and a fresh random test key; nothing touches the network.

@@ -83,7 +83,7 @@ export class RpcMarketTxVerifier implements MarketTxVerifier {
     private readonly rpc: NearRpc,
     readonly marketContract: string,
     readonly skillsContract: string,
-    /** Relayer accounts whose meta-transactions count as the player's own (docs/gasless.md). */
+    /** Relayer accounts whose meta-transactions count as the player's own (docs/legacy-near/gasless.md). */
     private readonly relayers: readonly string[] = [],
   ) {}
 

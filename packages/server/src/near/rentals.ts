@@ -94,7 +94,7 @@ export class RpcRentalVerifier implements RentalVerifier {
   constructor(
     private readonly rpc: NearRpc,
     private readonly marketContract: string,
-    /** Relayer accounts whose meta-transactions count as the player's own (docs/gasless.md). */
+    /** Relayer accounts whose meta-transactions count as the player's own (docs/legacy-near/gasless.md). */
     private readonly relayers: readonly string[] = [],
   ) {}
 

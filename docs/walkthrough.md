@@ -48,7 +48,7 @@ Set an agent's role in the agent editor (**Role** [`agent-role-picker`], one but
 2. Click **Start practice ▸** [`s04-queue`]. There is no matchmaking: the match screen opens at once at `/matches/mat_…`, marked **vs Greedy bot** [`v2-practice`] and **Free practice** [`v2-free`].
 3. Click **Accept** [`v2-accept`]. The bot accepts and locks in by itself. **See** the lock-in [`v2-lockin`], with the hold reading **Free practice · nothing is held or charged** [`v2-hold`].
 4. Click **Lock in ▸** [`v2-lock`]. **See** the live arena [`v2-live`]: both crews on the shared map, the clock, the score and the comms feed. Press **Enter** to skip the intro.
-5. **See** the end: the verdict **Victory**, **Defeat** or **Draw** [`v2-verdict`] (on Copper Hollow, Easy the greedy crews usually finish 3–0 inside 60 ticks, mostly for your side), the match log hash, 64 hex characters [`v2-hash`], and the comms transcript [`v2-transcript`]. The NEAR line reads **Casual match · not written to the registry** [`v2-registry`].
+5. **See** the end: the verdict **Victory**, **Defeat** or **Draw** [`v2-verdict`] (on Copper Hollow, Easy the greedy crews usually finish 3–0 inside 60 ticks, mostly for your side), the match log hash, 64 hex characters [`v2-hash`], and the comms transcript [`v2-transcript`].
 6. **See** the account card (click the account badge) still at **0** and **60 free** [`topbar-allowance`]: practice on the greedy brain holds and charges nothing.
 
 ### 3. Ranked in two browsers
@@ -60,7 +60,7 @@ Use two separate browser profiles (a normal and a private window), signed in as 
 3. **See** the VS takeover in both windows [`s11-vs`]; the rival is still hidden. Click **Accept** [`s11-vs-accept`] in both. Both windows open the same `/matches/mat_…`.
 4. **See** the lock-in [`v2-lockin`] reading **Ranked plays every agent at Standard**; the rival is still unnamed. Click **Lock in ▸** [`v2-lock`] in both.
 5. **See** the live match [`v2-live`] with the rival's handle and the clock [`v2-clock`] running.
-6. At the end [`v2-ended`]: one window reads **Victory** and the other **Defeat**, or both **Draw** [`v2-verdict`], with the same log hash [`v2-hash`]. The report [`v2-tally`] shows the Elo change [`v2-elo`], the MVP and the credits **used of 30 held · the rest back** [`v2-credits`]. The NEAR line [`v2-registry`] reads **Recorded on this server only (NEAR is off here)**, because NEAR is a no-op locally.
+6. At the end [`v2-ended`]: one window reads **Victory** and the other **Defeat**, or both **Draw** [`v2-verdict`], with the same log hash [`v2-hash`]. The report [`v2-tally`] shows the Elo change [`v2-elo`], the MVP and the credits **used of 30 held · the rest back** [`v2-credits`].
 7. Click **Queue again** [`v2-again`]. **See** the hub with Elo **1,224** for the winner and **1,176** for the loser (1,200 on a draw) [`s11-elo`].
 8. Click **Leaderboards** [`nav-leaderboards`] [`screen-s14`]. **See** both players in the season standings [`s14-season`, `s14-season-row-<rank>`] (25 points for a win, 5 for a loss, 12 each for a draw) and in the all-time ladder [`s14-alltime`]. The pool reads **local** [`s14-pool-local`] until the seasons contract is deployed.
 
@@ -80,11 +80,11 @@ Use two separate browser profiles (a normal and a private window), signed in as 
    - Ranked stats per map [`s10-ranked`] and head-to-head counters [`s10-counters`], empty until ranked matches use the skill.
    - The pinned version hash [`s10-hash`]: the prompt's sha256, so a version cannot change after mint.
 3. Under **Try before you buy** [`s10-trials`], **3 OF 3 LEFT**: pick an agent [`s10-trial-agent`] and click **Run a trial** [`s10-trial-start`]. **See** the trial in the list [`s10-trial-list`, `s10-trial-<trialId>`]. On the greedy brain it ends with the needs-model line and **This trial did not count**, so the count stays at 3.
-4. To mint your own: **My skills** [`nav-skills`] → **New skill**, fill in **Name** [`s08-name`] and **Prompt** [`s08-prompt`], click **Save draft** [`s08-save`] (the version reads **v1** [`s08-version-label`]). The benchmark line reads **Runs at mint** [`s08-benchmark`]. **Mint** [`s08-mint`] needs a linked NEAR account (dev mode trusts any id typed in the Connect wallet dialog [`m01-connect-wallet`]); minting is never gated on a test.
+4. To mint your own: **My skills** [`nav-skills`] → **New skill**, fill in **Name** [`s08-name`] and **Prompt** [`s08-prompt`], click **Save draft** [`s08-save`] (the version reads **v1** [`s08-version-label`]). The benchmark line reads **Runs at mint** [`s08-benchmark`]. **Mint** [`s08-mint`] needs no wallet: it locks the version, queues its hidden benchmark, and the version can then be sold in a sealed cSKIRM auction ([Try the Zama features](../README.md#try-the-zama-features)). Minting is never gated on a test.
 
 ### 6. Cosmetics
 
-1. Top up first (step 7), because premium looks use paid credits only, never the free allowance.
+1. Premium looks use paid credits only, never the free allowance, so a fresh local account sees the not-enough error in step 4.
 2. Open **Profile** (`/account`, or click your handle [`topbar-account`]) [`screen-s16`]. Click **Customize** on Rook [`s16-agent-look-<agentId>`]; the **Look** tab [`s16-customize-look`] opens.
 3. Pick the ninth outfit swatch, **Gold outfit**, priced **100** [`look-outfit-8`, `look-outfit-8-price`]. **See** "Gold outfit is premium: 100 paid credits" [`look-premium`], and **Save look** [`look-save`] stays disabled.
 4. Click **Buy · 100 credits** [`look-buy-outfit_gold`], then **Save look**. **See** the paid balance drop by 100 [`topbar-credits`] and a cosmetic row on the credits ledger. Without paid credits the buy says **Not enough paid credits: need 100, have 0** with a **Top up credits** link [`look-buy-error`, `look-buy-topup`].
@@ -92,9 +92,9 @@ Use two separate browser profiles (a normal and a private window), signed in as 
 ### 7. Credits and profile
 
 1. Open the account badge and click the credits [`topbar-credits`] or open `/account/credits` [`screen-s15`]. **See** available **0** [`s15-balance-available`], held **0** [`s15-balance-held`] and the allowance **60 / 60** with its reset time [`s15-allowance`, `s15-allowance-reset`] on a fresh account (less after a ranked match).
-2. In the top-up panel [`s15-topup`], pick **0.5 NEAR** and click **Top up 0.5 NEAR**. The dialog [`m02-confirm-transaction`] reads **Top up 500 credits** [`m02-item`] and **0.5 NEAR** [`m02-price`]. Click **Confirm in wallet · …** [`m02-confirm`] (dev mode signs nothing), then **Done** [`m02-done-close`].
-3. **See** available **500** [`s15-balance-available`] and a **Top-up** row, "0.5 NEAR at 1,000 credits per NEAR", **+500** in the ledger [`s15-ledger`]. A ranked match adds hold, charge and refund rows that link to its result.
-4. Open **Profile** [`screen-s16`]. **See** Rook, Wren and Moss [`s16-agent-name`], your rank: Elo [`s16-rank-elo`], title [`s16-rank-title`] and record [`s16-rank-record`], your recent matches [`s16-matches`, `s16-match-<matchId>`] with practice ones marked, and the NEAR account panel [`s16-near-none`, `s16-connect-wallet`].
+2. **See** the cSKIRM card under the balance when the Zama features are on (`NEXT_PUBLIC_ZAMA_ENABLED=1`, [README](../README.md#try-the-zama-features)): connect a Sepolia wallet, press **Get test credits** (the faucet), then **Reveal** to user-decrypt your own balance.
+3. **See** the ledger [`s15-ledger`]. A ranked match adds hold, charge and refund rows that link to its result.
+4. Open **Profile** [`screen-s16`]. **See** Rook, Wren and Moss [`s16-agent-name`], your rank: Elo [`s16-rank-elo`], title [`s16-rank-title`] and record [`s16-rank-record`], your recent matches [`s16-matches`, `s16-match-<matchId>`] with practice ones marked.
 
 ---
 

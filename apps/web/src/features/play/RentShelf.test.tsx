@@ -2,7 +2,7 @@
 // wallet (FakeWallet stands in for NEAR Connect) and hands the tx hash to the api; with rentals
 // offchain it pays in credits. A payment the api has not recorded yet is re-sent, never paid twice.
 import { screen, waitFor } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { ApiClient } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import type { RentalOffer, RentalPass } from '@/lib/api/types';
@@ -11,6 +11,14 @@ import { GAS } from '@/lib/wallet/contracts';
 import { FakeWallet } from '@/test/fakeWallet';
 import { renderWithProviders } from '@/test/render';
 import { RentShelf } from './RentShelf';
+
+// These flows are NEAR features: turn the legacy integration on (it is off by default).
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const PRICE = '500000000000000000000000';
 const OFFER: RentalOffer = {

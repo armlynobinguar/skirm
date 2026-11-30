@@ -1,10 +1,19 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config } from '@/lib/config';
 import { ApiError } from '@/lib/api/errors';
 import type { CreditsWithRows, LedgerRow } from '@/lib/api/types';
 import { meFixture, myMatchFixture } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/render';
 import { CreditsScreen } from './CreditsScreen';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 // M01/M02 are the Skills+Market builder's real modals (features/skills); S15 drives them by their
 // testids (m02-confirm, m02-done-close, m02-cancel).

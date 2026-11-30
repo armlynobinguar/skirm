@@ -3,7 +3,8 @@
 // to action (a free practice match) with sign-in under it, a gameplay clip and the season's pulse.
 // Below: the showreel (real bot-vs-bot matches played in the browser, no sign-in), the Zama strip
 // when NEXT_PUBLIC_ZAMA_ENABLED is on, and the three-part pitch (write a skill, the crew plays it,
-// ranked results on NEAR) with links to /verify and the season ladder, both open without sign-in.
+// ranked results: the private ladder on Sepolia, or NEAR when config.near.enabled) with links to
+// /verify and the season ladder, both open without sign-in.
 //
 // "Play a free match" signs in, then opens the practice crew screen vs the bot
 // (routes.practice(DEFAULT_PRACTICE)) instead of `?next=` or /play: in privy mode it opens Google
@@ -36,8 +37,10 @@ import { zamaConfig } from '@/lib/zama/config';
 import { ArenaCanvas } from '@/features/arena/ArenaCanvas';
 import { Showreel } from './Showreel';
 
-/** The NEAR network the app talks to (NEXT_PUBLIC_NEAR_NETWORK), as shown in the badge. */
-const NETWORK_LABEL = config.near.network === 'mainnet' ? 'Mainnet' : 'Testnet';
+/** The NEAR network the app talks to (NEXT_PUBLIC_NEAR_NETWORK), as shown in the badge (NEAR on only). */
+const NEAR_NETWORK_LABEL = config.near.network === 'mainnet' ? 'Mainnet' : 'Testnet';
+/** The badge and the legal line: Zama runs on Sepolia unless the legacy NEAR integration is on. */
+const networkLabel = () => (config.near.enabled ? NEAR_NETWORK_LABEL : 'Sepolia');
 
 /** The practice pitch: what a new player can do before spending anything. */
 export const PRACTICE_LINE = 'Play a practice match against a bot crew: free, no keys needed';
@@ -212,7 +215,7 @@ export function SignInScreen() {
       <header className="s01-header">
         <div className="app-row">
           <Logo size={28} />
-          <Badge data-testid="s01-network">{NETWORK_LABEL}</Badge>
+          <Badge data-testid="s01-network">{networkLabel()}</Badge>
         </div>
         <Link href={routes.leaderboards()} className="app-link-strong s01-ladder" aria-label="See the season ladder, no sign-in" data-testid="s01-ladder">
           <Icon name="trophy" />
@@ -372,10 +375,17 @@ export function SignInScreen() {
               <span className="s01-step-num">1</span>
               <h2 className="app-h3">Write a skill</h2>
             </div>
-            <p className="sk-muted">
-              A strategy in plain words. Mint it as an NFT on NEAR and sell it: resales pay you a royalty, and buyers run
-              it without ever seeing your text.
-            </p>
+            {config.near.enabled ? (
+              <p className="sk-muted">
+                A strategy in plain words. Mint it as an NFT on NEAR and sell it: resales pay you a royalty, and buyers
+                run it without ever seeing your text.
+              </p>
+            ) : (
+              <p className="sk-muted">
+                A strategy in plain words. It stays sealed: buyers run it without ever seeing your text, and skill
+                auctions take sealed bids in cSKIRM that nobody sees until the close.
+              </p>
+            )}
             <div className="s01-step-links">
               <Link href={routes.market()} className="app-link-strong" data-testid="s01-market">
                 Browse the Exchange
@@ -399,12 +409,20 @@ export function SignInScreen() {
           <article className="app-card s01-step">
             <div className="app-row">
               <span className="s01-step-num">3</span>
-              <h2 className="app-h3">Results on NEAR</h2>
+              <h2 className="app-h3">{config.near.enabled ? 'Results on NEAR' : 'A private ladder'}</h2>
             </div>
-            <p className="sk-muted">
-              Every ranked result is recorded on NEAR {NETWORK_LABEL.toLowerCase()} with its Elo change, so anyone can
-              check a match. Each 14-day season&apos;s top 10 split the prize pool.
-            </p>
+            {config.near.enabled ? (
+              <p className="sk-muted">
+                Every ranked result is recorded on NEAR {NEAR_NETWORK_LABEL.toLowerCase()} with its Elo change, so anyone
+                can check a match. Each 14-day season&apos;s top 10 split the prize pool.
+              </p>
+            ) : (
+              <p className="sk-muted">
+                Crews lock in sealed and match randomness is drawn with FHE on Zama. Ranked results feed a private
+                ladder: your exact rating stays encrypted and only your tier shows. Anyone can verify a sealed match
+                on Sepolia.
+              </p>
+            )}
             <div className="s01-step-links">
               <Link href={routes.verify()} className="app-link-strong" data-testid="s01-verify">
                 Verify a match
@@ -416,7 +434,7 @@ export function SignInScreen() {
           </article>
         </section>
         <p className="s01-legal" data-testid="s01-legal">
-          {NETWORK_LABEL}. By playing you accept the <Link href={routes.terms()}>terms</Link>; how your data is used is in the{' '}
+          {config.near.enabled ? NEAR_NETWORK_LABEL : 'Sepolia testnet'}. By playing you accept the <Link href={routes.terms()}>terms</Link>; how your data is used is in the{' '}
           <Link href={routes.privacy()}>privacy policy</Link>. New here? Read the{' '}
           <Link href={routes.docs()} data-testid="s01-docs">
             docs

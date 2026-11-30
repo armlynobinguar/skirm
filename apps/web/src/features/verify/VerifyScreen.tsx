@@ -5,7 +5,9 @@
 // visitor without an id of their own has one to check; with none recorded yet it falls back to
 // NEXT_PUBLIC_SAMPLE_MATCH_ID, and says so plainly when there is neither. With Zama on, a sealed
 // round also gets the Sepolia check (ZamaVerifySlot), and `?id=fixture-sealed-round` shows that
-// check on a labelled fixture (no NEAR panel: the api has no such match).
+// check on a labelled fixture (no NEAR panel: the api has no such match). With config.near.enabled
+// off (the default) there is no NEAR registry check: the page is the Zama (Sepolia) check of sealed
+// rounds plus the browser's log check, and lists no "recorded on NEAR" matches.
 import { Button } from '@skirm/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -48,7 +50,8 @@ function VerifyForm() {
   const [text, setText] = useState(current);
   const sample = config.sampleMatchId;
   const api = useApi();
-  const recorded = useQuery({ queryKey: ['matches', 'v2-recorded'], queryFn: () => api.v2RecordedMatches(), retry: false, staleTime: 60_000 });
+  const near = config.near.enabled;
+  const recorded = useQuery({ queryKey: ['matches', 'v2-recorded'], queryFn: () => api.v2RecordedMatches(), retry: false, staleTime: 60_000, enabled: near });
   const recent = (recorded.data ?? []).slice(0, 3);
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -62,9 +65,15 @@ function VerifyForm() {
   return (
     <div className={`sk-panel ${s.page}`} data-testid="verify-screen">
       <h1 className="app-h2">Verify a match</h1>
-      <p className={s.intro}>
-        Every match keeps a hash-chained log of each tick’s actions and talk. Ranked results are written to the {config.near.contracts.registry} contract on NEAR {config.near.network} with the log’s final hash. This page fetches the log, recomputes the chain in your browser and reads the record straight from a NEAR RPC node, so you don’t have to trust skirm’s servers for it.
-      </p>
+      {near ? (
+        <p className={s.intro}>
+          Every match keeps a hash-chained log of each tick’s actions and talk. Ranked results are written to the {config.near.contracts.registry} contract on NEAR {config.near.network} with the log’s final hash. This page fetches the log, recomputes the chain in your browser and reads the record straight from a NEAR RPC node, so you don’t have to trust skirm’s servers for it.
+        </p>
+      ) : (
+        <p className={s.intro} data-testid="verify-intro">
+          Every match keeps a hash-chained log of each tick’s actions and talk, and this page recomputes the chain in your browser. Sealed rounds played on Zama get the full check on Sepolia: the seed drawn with FHE, the drops, both sealed crews and the final log hash, read straight from the chain, so you don’t have to trust skirm’s servers for it.
+        </p>
+      )}
       <form className={s.form} onSubmit={submit}>
         <label>
           Match id or link
@@ -89,9 +98,9 @@ function VerifyForm() {
           <Button size="sm" variant="secondary" onClick={() => pick(sample)} disabled={current === sample} data-testid="verify-sample">
             Try a sample match
           </Button>
-          <span>a ranked match recorded on NEAR</span>
+          <span>{near ? 'a ranked match recorded on NEAR' : 'a ranked match'}</span>
         </p>
-      ) : recorded.isSuccess && !current ? (
+      ) : near && recorded.isSuccess && !current ? (
         <p className={s.sample} data-testid="verify-none">
           No ranked match is recorded on NEAR yet. The first ranked results will be listed here to check.
         </p>

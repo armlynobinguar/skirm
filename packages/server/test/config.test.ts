@@ -42,6 +42,18 @@ describe('loadConfig', () => {
     expect(loadConfig({}).CREDITS_PER_NEAR).toBe(DEFAULTS.credits.perNear);
   });
 
+  it('keeps NEAR off unless NEAR_ENABLED is set: its keys are dropped and nothing is configured', () => {
+    const c = loadConfig({
+      NEAR_OPS_ACCOUNT: 'ops.playskirm.testnet',
+      NEAR_OPS_KEY: `ed25519:${'3'.repeat(88)}`,
+      NEAR_CONTRACT_COSMETICS: 'cosmetics.playskirm.testnet',
+    });
+    expect(c).toMatchObject({ nearEnabled: false, nearOpsConfigured: false });
+    expect(c.NEAR_OPS_ACCOUNT).toBeUndefined();
+    expect(c.NEAR_OPS_KEY).toBeUndefined();
+    expect(c.NEAR_CONTRACT_COSMETICS).toBeUndefined();
+  });
+
   it('parses overrides; empty strings mean unset', () => {
     const kek = Buffer.alloc(32, 7).toString('base64');
     const c = loadConfig({
@@ -50,6 +62,7 @@ describe('loadConfig', () => {
       CREDITS_PER_NEAR: '250',
       SKILL_KEK: kek,
       OPENROUTER_API_KEY: 'k',
+      NEAR_ENABLED: 'true',
       NEAR_OPS_ACCOUNT: 'ops.playskirm.testnet',
       NEAR_OPS_KEY: `ed25519:${'3'.repeat(88)}`,
       OPS_TOKEN: 'o'.repeat(32),
@@ -62,6 +75,7 @@ describe('loadConfig', () => {
       CREDITS_PER_NEAR: 250,
       OPS_TOKEN: 'o'.repeat(32),
       devKek: false,
+      nearEnabled: true,
       nearOpsConfigured: true,
     });
     expect(c.OPENROUTER_API_KEY).toBe('k');

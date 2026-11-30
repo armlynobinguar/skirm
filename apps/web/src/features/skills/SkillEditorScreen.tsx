@@ -8,6 +8,8 @@
 // - Mint: POST /skills/:id/mint needs a NEAR wallet (M01) and queues the hidden benchmark; its status
 //   shows here (the mint response, then GET /market/:id for a minted version). There is no private
 //   test run: the benchmark and buyers' trials are the proof.
+//   NEAR off (config.near.enabled false, the default): minting needs no wallet and only locks the
+//   version and queues the benchmark (the api's minter is a no-op); no royalty field, no token id.
 // - A save that fails keeps the text in this browser's localStorage (UI/UX Spec States, editors),
 //   keyed by account id + skill id, so another account signed in on the same browser never gets it
 //   restored (the "new" key would otherwise be shared). No account id known: nothing is kept.
@@ -27,6 +29,7 @@ import { isApiError } from '@/lib/api/errors';
 import { qk, useMe } from '@/lib/api/queries';
 import type { MarketBenchmark, ProofJobStatus, SkillView, SkillWithText } from '@/lib/api/types';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
 import { ConnectWalletModal } from './ConnectWalletModal';
@@ -534,20 +537,28 @@ function MintPanel({
       setQueued({ version: skill!.version, status: res.benchmark.status });
       void qc.invalidateQueries({ queryKey: qk.skills.all });
       void qc.invalidateQueries({ queryKey: qk.market.all });
-      toast.show({
-        tone: 'good',
-        title: res.status === 'minted' ? `${skill!.name} is minted` : `${skill!.name} is minted. NEAR record pending`,
-        message: res.tokenId ? `Token ${res.tokenId}. Your skill is an NFT on NEAR, so you can sell it.` : 'Your skill is an NFT on NEAR.',
-      });
+      toast.show(
+        config.near.enabled
+          ? {
+              tone: 'good',
+              title: res.status === 'minted' ? `${skill!.name} is minted` : `${skill!.name} is minted. NEAR record pending`,
+              message: res.tokenId ? `Token ${res.tokenId}. Your skill is an NFT on NEAR, so you can sell it.` : 'Your skill is an NFT on NEAR.',
+            }
+          : {
+              tone: 'good',
+              title: `${skill!.name} is minted`,
+              message: `v${skill!.version} is locked and the platform benchmarks it on hidden seeds. Sell it in a sealed auction from its Exchange page.`,
+            },
+      );
     },
     onError: (err) => {
-      if (isApiError(err) && err.code === 'near_account_required') setWallet(true);
+      if (config.near.enabled && isApiError(err) && err.code === 'near_account_required') setWallet(true);
       else toast.error(err, { title: 'Not minted' });
     },
   });
 
   const start = () => {
-    if (me.data && !me.data.account.nearAccountId) setWallet(true);
+    if (config.near.enabled && me.data && !me.data.account.nearAccountId) setWallet(true);
     else mint.mutate();
   };
 
@@ -559,31 +570,44 @@ function MintPanel({
       <h2 id="s08-mint" className={s.h2}>
         Mint and sell
       </h2>
-      <TextField
-        label="Creator royalty on resale"
-        value={form.royalty}
-        onChange={(e) => setRoyalty(e.target.value)}
-        suffix="%"
-        mono
-        inputMode="decimal"
-        hint="0 to 10%. Default 5%. Fixed for a version once it is minted."
-        {...(royaltyError ? { error: royaltyError } : {})}
-        data-testid="s08-royalty"
-      />
+      {config.near.enabled ? (
+        <TextField
+          label="Creator royalty on resale"
+          value={form.royalty}
+          onChange={(e) => setRoyalty(e.target.value)}
+          suffix="%"
+          mono
+          inputMode="decimal"
+          hint="0 to 10%. Default 5%. Fixed for a version once it is minted."
+          {...(royaltyError ? { error: royaltyError } : {})}
+          data-testid="s08-royalty"
+        />
+      ) : null}
       <div className={s.warnBox}>
         <span className={s.warnIcon}>
           <Icon name="warning" size={16} />
         </span>
-        <span>
-          Minting locks this version: prompt, reflexes, unlocks, tags, trigger and royalty. Later edits save as a new version. Needs
-          a NEAR wallet. The platform then benchmarks it on hidden seeds.
-        </span>
+        {config.near.enabled ? (
+          <span>
+            Minting locks this version: prompt, reflexes, unlocks, tags, trigger and royalty. Later edits save as a new version. Needs
+            a NEAR wallet. The platform then benchmarks it on hidden seeds.
+          </span>
+        ) : (
+          <span data-testid="s08-mint-note">
+            Minting locks this version: prompt, reflexes, unlocks, tags and trigger. Later edits save as a new version. The platform
+            then benchmarks it on hidden seeds, and you can sell it in a sealed cSKIRM auction.
+          </span>
+        )}
       </div>
       <dl className={s.facts}>
         <dt>Status</dt>
         <dd data-testid="s08-mint-status">{draft ? 'Not minted' : skill!.status === 'Listed' ? 'Minted and listed' : 'Minted'}</dd>
-        <dt>Token id</dt>
-        <dd className={s.mono}>{skill?.tokenId ?? 'Assigned at mint'}</dd>
+        {config.near.enabled ? (
+          <>
+            <dt>Token id</dt>
+            <dd className={s.mono}>{skill?.tokenId ?? 'Assigned at mint'}</dd>
+          </>
+        ) : null}
         <dt>Benchmark</dt>
         <dd data-testid="s08-benchmark">{bench ? benchmarkText(bench) : bound ? 'None for starter skills' : minted ? 'Not queued' : 'Runs at mint'}</dd>
         {skill ? (
@@ -621,15 +645,17 @@ function MintPanel({
           View on the market
         </ButtonLink>
       )}
-      <ConnectWalletModal
-        open={wallet}
-        reason="mint"
-        onClose={() => setWallet(false)}
-        onConnected={() => {
-          setWallet(false);
-          mint.mutate();
-        }}
-      />
+      {config.near.enabled ? (
+        <ConnectWalletModal
+          open={wallet}
+          reason="mint"
+          onClose={() => setWallet(false)}
+          onConnected={() => {
+            setWallet(false);
+            mint.mutate();
+          }}
+        />
+      ) : null}
     </section>
   );
 }

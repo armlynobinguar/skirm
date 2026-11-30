@@ -1,10 +1,19 @@
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config } from '@/lib/config';
 import { ApiError } from '@/lib/api/errors';
 import type { Cosmetics } from '@/lib/api/types';
 import { cosmeticsFixture, meFixture } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/render';
 import { CosmeticsEditor } from './CosmeticsEditor';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const AGENT = 'agt_01J0000000000000000000ROOK';
 

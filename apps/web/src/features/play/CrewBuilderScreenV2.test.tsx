@@ -1,5 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { config } from '@/lib/config';
 import { arenaStore } from '@/features/arena/store';
 import { MAPS } from '@/features/arena/world';
 import { v2StoreFor } from '@/features/v2/v2Store';
@@ -27,6 +28,14 @@ function setup(search = '', api: RenderOptions['api'] = {}) {
 
 afterEach(() => arenaStore().setMap(0));
 
+/** Rentals are paid in NEAR (legacy, off by default): on for this test only. */
+function nearOn() {
+  config.near.enabled = true;
+  onTestFinished(() => {
+    config.near.enabled = false;
+  });
+}
+
 describe('S04 v2 crew screen', () => {
   const PASS = {
     rentalId: 'rnt_1',
@@ -39,6 +48,7 @@ describe('S04 v2 crew screen', () => {
   };
 
   it('fields a rented agent from its pass in the queued crew, with no edit link', async () => {
+    nearOn();
     const { realtime, user } = setup('', { myRentals: async () => ({ offers: [], passes: [PASS, { ...PASS, rentalId: 'rnt_2' }] }), rentalOffers: async () => [] });
     const hired = await screen.findByTestId('s04-rented-agt_hired');
     // Two passes for one agent: one pick, "2 left".
@@ -52,6 +62,7 @@ describe('S04 v2 crew screen', () => {
   });
 
   it('rents an offered agent in dev mode and refreshes the passes', async () => {
+    nearOn();
     const offer = { offerId: 'rof_9', agentId: 'agt_x', name: 'Rook II', role: 'Builder', vision: 3, comms: 3, tier: 'standard', ownerId: 'acc_k', ownerHandle: 'kai', ownerNearAccountId: 'kai.testnet', priceYocto: '500000000000000000000000' };
     let passes: (typeof PASS)[] = [];
     const { api, user } = setup('', {

@@ -1,4 +1,4 @@
-// Gasless onboarding, server side (docs/gasless.md): the strict SignedDelegate decoder against
+// Gasless onboarding, server side (docs/legacy-near/gasless.md): the strict SignedDelegate decoder against
 // delegates near-api-js builds and signs, the conversion the relayer sends (byte-identical), the
 // relayer over a stubbed account and RPC (no network, no real key), and deposit verification of a
 // relayed meta-transaction.
@@ -162,7 +162,7 @@ describe('NearMetaTxRelayer', () => {
   it('exists only when both RELAYER_* variables are set', () => {
     expect(createNearAdapters(loadConfig({})).relayer).toBeUndefined();
     const key = KeyPair.fromRandom('ed25519').toString();
-    const on = createNearAdapters(loadConfig({ RELAYER_ACCOUNT_ID: 'relayer.testnet', RELAYER_PRIVATE_KEY: key }));
+    const on = createNearAdapters(loadConfig({ NEAR_ENABLED: 'true', RELAYER_ACCOUNT_ID: 'relayer.testnet', RELAYER_PRIVATE_KEY: key }));
     expect(on.relayer?.relayerId).toBe('relayer.testnet');
     expect(() => loadConfig({ RELAYER_ACCOUNT_ID: 'relayer.testnet' })).toThrow(/RELAYER_PRIVATE_KEY/);
     expect(() => loadConfig({ RELAYER_ACCOUNT_ID: 'r.testnet', RELAYER_PRIVATE_KEY: 'nope' })).toThrow(/RELAYER_PRIVATE_KEY/);

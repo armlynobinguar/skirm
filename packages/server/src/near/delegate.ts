@@ -1,5 +1,5 @@
 // NEP-366 meta-transactions: the SignedDelegate a player's wallet signs so that a relayer, not the
-// player, pays the gas (docs/gasless.md). This file only reads bytes; it never signs or sends.
+// player, pays the gas (docs/legacy-near/gasless.md). This file only reads bytes; it never signs or sends.
 //
 //   SignedDelegate = borsh { delegate_action: DelegateAction, signature: Signature }
 //   DelegateAction = borsh { sender_id: string, receiver_id: string, actions: Vec<NonDelegateAction>,

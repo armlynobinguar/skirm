@@ -19,6 +19,9 @@
 // Equip: PATCH /agents/:id with the skill added (≤ 3 per agent).
 // Signed out the drawer is read-only: the same proof and prices, with "Sign in to buy" / "Sign in to
 // try it" buttons that return here after sign-in.
+// NEAR off (config.near.enabled false, the default): no NEAR price, listing, buy, resale, royalty,
+// token id, sale history or backing; the sealed cSKIRM auction (ZamaSkillAuctionSlot) is how a skill
+// changes hands, next to equip and the editor links.
 import { Badge, Button, Icon, TagChip, TextField, UnlockChip, fmt } from '@skirm/ui';
 import { DIFFS, diffIndex, mapById } from '@/features/arena/world';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -35,6 +38,7 @@ import { errorCopy, isApiError } from '@/lib/api/errors';
 import { qk, useMe, useStartTrial, useTrials } from '@/lib/api/queries';
 import type { Agent, Listing, MarketBenchmark, MarketDetail, Me, RecordTally, Trial, TrialResult } from '@/lib/api/types';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
 import { buyTx, listTx, tokenIdOf } from '@/lib/wallet/contracts';
@@ -48,7 +52,7 @@ import { CancelListingButton } from './CancelListingButton';
 import { ConfirmTransactionModal } from './ConfirmTransactionModal';
 import { ConnectWalletModal } from './ConnectWalletModal';
 import { MarketplaceScreen } from './MarketplaceScreen';
-import { ACTION_UNLOCK, NEEDS_MODEL, bpsPct, devTxHash, near, parsePrice, shortDate } from './lib';
+import { ACTION_UNLOCK, NEEDS_MODEL, bpsPct, creatorName, devTxHash, near, parsePrice, shortDate } from './lib';
 import { StatusBadge, rarityOf, shortHash } from './parts';
 import { RoleTag, roleBlockReason } from './RoleTag';
 import s from './skills.module.css';
@@ -145,8 +149,9 @@ function Proof({ title, sub, children, ...rest }: { title: string; sub?: string;
 function DrawerView({ d, me, onClose }: { d: MarketDetail; me: Me | undefined; onClose: () => void }) {
   const signedOut = useSession().status === 'signedOut';
   const sk = d.skill;
-  const creator = sk.creatorAccount.nearAccountId ?? sk.creatorAccount.handle;
-  const listing = d.listing;
+  const creator = creatorName(sk.creatorAccount);
+  // NEAR listings only exist with NEAR on.
+  const listing = config.near.enabled ? d.listing : null;
   const myId = me?.account.id;
   const isCreator = !!myId && myId === sk.creatorAccount.id;
   const ownListing = !!listing && listing.sellerId === myId;
@@ -222,7 +227,7 @@ function DrawerView({ d, me, onClose }: { d: MarketDetail; me: Me | undefined; o
           <dd className={x.hash} data-testid="s10-hash">
             {hash}
           </dd>
-          {tokenId ? (
+          {tokenId && config.near.enabled ? (
             <>
               <dt>Token</dt>
               <dd className={x.hash}>{tokenId}</dd>
@@ -254,49 +259,51 @@ function DrawerView({ d, me, onClose }: { d: MarketDetail; me: Me | undefined; o
         signedOut ? <TrialsSignIn skillId={sk.id} /> : <TrialsProof d={d} agents={me?.agents ?? []} />
       ) : null}
 
-      <Proof title="Sale history" data-testid="s10-sales">
-        <table className={s.smallTable}>
-          <thead>
-            <tr>
-              <th scope="col">Date</th>
-              <th scope="col">Event</th>
-              <th scope="col" className={s.right}>
-                Price
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {listing ? (
+      {config.near.enabled ? (
+        <Proof title="Sale history" data-testid="s10-sales">
+          <table className={s.smallTable}>
+            <thead>
               <tr>
-                <td className={s.mono}>{shortDate(listing.createdAt)}</td>
-                <td>
-                  Listed by {listedBy} · v{listing.version}
-                </td>
-                <td className={`${s.right} ${s.mono}`}>{near(listing.priceYocto)}</td>
+                <th scope="col">Date</th>
+                <th scope="col">Event</th>
+                <th scope="col" className={s.right}>
+                  Price
+                </th>
               </tr>
-            ) : null}
-            {d.sales.map((sale) => (
-              <tr key={sale.id}>
-                <td className={s.mono}>{shortDate(sale.createdAt)}</td>
-                <td>
-                  {sale.sellerId === sk.creatorAccount.id ? 'Sold by the creator' : 'Resold'} · v{sale.version}
-                </td>
-                <td className={`${s.right} ${s.mono}`}>{near(sale.priceYocto)}</td>
-              </tr>
-            ))}
-            {!draft && !sk.accountBound ? (
-              <tr>
-                <td className={s.mono}>–</td>
-                <td>
-                  Minted by {creator} · {bpsPct(sk.royalty_bps)} royalty
-                </td>
-                <td className={`${s.right} sk-muted`}>–</td>
-              </tr>
-            ) : null}
-          </tbody>
-        </table>
-        {!listing && !d.sales.length ? <p>No sales yet.</p> : null}
-      </Proof>
+            </thead>
+            <tbody>
+              {listing ? (
+                <tr>
+                  <td className={s.mono}>{shortDate(listing.createdAt)}</td>
+                  <td>
+                    Listed by {listedBy} · v{listing.version}
+                  </td>
+                  <td className={`${s.right} ${s.mono}`}>{near(listing.priceYocto)}</td>
+                </tr>
+              ) : null}
+              {d.sales.map((sale) => (
+                <tr key={sale.id}>
+                  <td className={s.mono}>{shortDate(sale.createdAt)}</td>
+                  <td>
+                    {sale.sellerId === sk.creatorAccount.id ? 'Sold by the creator' : 'Resold'} · v{sale.version}
+                  </td>
+                  <td className={`${s.right} ${s.mono}`}>{near(sale.priceYocto)}</td>
+                </tr>
+              ))}
+              {!draft && !sk.accountBound ? (
+                <tr>
+                  <td className={s.mono}>–</td>
+                  <td>
+                    Minted by {creator} · {bpsPct(sk.royalty_bps)} royalty
+                  </td>
+                  <td className={`${s.right} sk-muted`}>–</td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+          {!listing && !d.sales.length ? <p>No sales yet.</p> : null}
+        </Proof>
+      ) : null}
     </article>
   );
 }
@@ -542,7 +549,40 @@ interface SignedBuy {
   version: number;
 }
 
-function Actions({ d, me, ownListing, creator }: { d: MarketDetail; me: Me | undefined; ownListing: boolean; creator: string }) {
+type ActionsProps = { d: MarketDetail; me: Me | undefined; ownListing: boolean; creator: string };
+
+function Actions(props: ActionsProps) {
+  return config.near.enabled ? <NearActions {...props} /> : <SealedActions d={props.d} me={props.me} />;
+}
+
+/** NEAR off: equip, the editor links and the sealed cSKIRM auction; nothing is priced in NEAR. */
+function SealedActions({ d, me }: Pick<ActionsProps, 'd' | 'me'>) {
+  const sk = d.skill;
+  const isCreator = !!me && me.account.id === sk.creatorAccount.id;
+  const auctionable = sk.status !== 'Draft' && !sk.accountBound;
+  return (
+    <div className={x.buyBox} data-testid="s10-actions">
+      {sk.accountBound ? <span className={s.royalty}>Starter skill: account-bound, never auctioned</span> : null}
+      {sk.status === 'Draft' && isCreator ? (
+        <ButtonLink href={routes.editSkill(sk.id)} data-testid="s10-edit">
+          Test and mint in the editor
+        </ButtonLink>
+      ) : null}
+      {sk.status !== 'Draft' && isCreator && !sk.accountBound ? (
+        <ButtonLink href={routes.editSkill(sk.id)} data-testid="s10-edit">
+          Edit · new version
+        </ButtonLink>
+      ) : null}
+      {d.owned ? <Equip skillId={sk.id} version={sk.version} name={sk.name} roles={sk.roles} agents={me?.agents ?? []} /> : null}
+      {/* Sealed-bid auction in cSKIRM (NEXT_PUBLIC_ZAMA_ENABLED): bid box, outcome, or the holder's start form. */}
+      {auctionable ? (
+        <ZamaSkillAuctionSlot skillId={sk.id} version={sk.version} canStart={d.owned} accountId={me?.account.id ?? null} />
+      ) : null}
+    </div>
+  );
+}
+
+function NearActions({ d, me, ownListing, creator }: ActionsProps) {
   const api = useApi();
   const qc = useQueryClient();
   const { mode, status } = useSession();

@@ -54,7 +54,7 @@ describe('agent accounts config', () => {
     }
     expect(msg).toMatch(/AGENT_ACCOUNTS_PARENT_KEY/);
     expect(msg).not.toContain('not-a-key');
-    const on = loadConfig({ AGENT_ACCOUNTS_PARENT: 'agents.playskirm.testnet', AGENT_ACCOUNTS_PARENT_KEY: PARENT_KEY });
+    const on = loadConfig({ NEAR_ENABLED: 'true', AGENT_ACCOUNTS_PARENT: 'agents.playskirm.testnet', AGENT_ACCOUNTS_PARENT_KEY: PARENT_KEY });
     expect(createNearAdapters(on).agentAccounts?.kind).toBe('near');
   });
 });

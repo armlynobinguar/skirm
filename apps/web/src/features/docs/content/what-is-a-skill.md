@@ -70,7 +70,7 @@ The trigger is public. Buyers see it on the Exchange. The prompt it gates stays 
 
 Skills are versioned. The first save is version 1. Every later save writes the next version as a draft. A saved version never changes.
 
-When you mint a version, it is locked for good: prompt, reflexes, unlocks, tags, trigger and royalty. Minting puts one token per version on-chain, with a hash of its text pinned to it. A buyer can check that the version they bought is the version that plays. Read more in [the whitepaper](/docs/whitepaper).
+When you mint a version, it is locked for good: prompt, reflexes, unlocks, tags, trigger and royalty. Minting pins a hash of its text (sha256) to the version. A buyer can check that the version they bought is the version that plays. Read more in [the whitepaper](/docs/whitepaper).
 
 Later edits save as a new version. You can mint that one too.
 

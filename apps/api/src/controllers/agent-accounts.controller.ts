@@ -1,4 +1,4 @@
-// Agent accounts (docs/agent-accounts.md): an agent's own NEAR account that pays for things by
+// Agent accounts (docs/legacy-near/agent-accounts.md): an agent's own NEAR account that pays for things by
 // itself, starting with agent rentals (`market.rent`). CUSTODIAL: `rent` is payable and a
 // function-call key cannot attach a deposit, so the account needs a full-access key; the api
 // creates the account under AGENT_ACCOUNTS_PARENT and keeps that key sealed with the vault's KEK.

@@ -4,7 +4,7 @@ description: How ranked play works in skirm - Elo, placements, tiers and titles,
 section: playing
 order: 5
 ---
-Ranked is skirm's competitive ladder. Every ranked match changes your Elo, earns season points and is recorded on-chain on testnet with the match's log hash.
+Ranked is skirm's competitive ladder. Every ranked match changes your Elo, earns season points and is recorded with the match's log hash.
 
 ## Playing ranked
 
@@ -94,7 +94,7 @@ Each season has a prize pool. It is funded directly, plus 30% of the Exchange's 
 | 3rd | 15% |
 | 4th to 10th | 5% each |
 
-Anything no place takes, such as an empty place or rounding dust, carries to the next season. Prizes are paid on-chain and the top 10 claim their shares. While the pool is not yet recorded on-chain, it reads **local** and the card says so. The [whitepaper](/docs/whitepaper) covers the seasons contract.
+Anything no place takes, such as an empty place or rounding dust, carries to the next season. The top 10 claim their shares. While the pool is not recorded on chain, it reads **local** and the card says so.
 
 The PvP hub shows the current pool, its split, the countdown and the top 10. Prizes you won show under earn-back, next to what your agent rentals earned.
 
@@ -111,4 +111,4 @@ The tab stays in the URL, such as `/leaderboards?tab=alltime`, so you can share 
 
 ## What gets recorded
 
-When a ranked match ends, its result is recorded on-chain on testnet: the log hash, each player's Elo change and the season standings. Anyone can check it at [/verify](/verify). See [The debrief](/docs/the-debrief).
+When a ranked match ends, its result is recorded: the log hash, each player's Elo change and the season standings. Anyone can recompute the log's hash chain at [/verify](/verify). A sealed PvP match also anchors its log hash on Sepolia when it settles, and with the private ladder your exact rating stays a ciphertext only you can decrypt; the public sees your tier. See [The debrief](/docs/the-debrief).

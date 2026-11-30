@@ -18,6 +18,7 @@ import { useToast } from '@/components/toast/ToastProvider';
 import { AgentPortrait } from '@/features/arena/AgentPortrait';
 import { errorCopy, isApiError } from '@/lib/api/errors';
 import { useBuyCosmetic, useCosmetics, useEquipCosmetic, useMintCosmetic } from '@/lib/api/queries';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import s from './account.module.css';
 
@@ -77,7 +78,9 @@ export function CosmeticsEditor({ agentId, name, onDone }: CosmeticsEditorProps)
   const items = q.data?.equip ?? EQUIP_COSMETICS;
   const owned = new Set(q.data?.owned ?? []);
   const worn: AgentCosmetics = q.data?.equipped?.[agentId] ?? {};
-  const onchain = q.data?.onchain ?? null;
+  // The NEP-245 mints are NEAR: with NEAR off (the default) items are plain owned/worn, never minted.
+  const onchain = config.near.enabled ? (q.data?.onchain ?? null) : null;
+  const mints = config.near.enabled ? q.data?.mints : undefined;
   const short = isApiError(buy.error) && buy.error.code === 'insufficient_credits' ? buy.error.shortfall : null;
   const skin = worn.skin ? items.find((c) => c.id === worn.skin) : undefined;
 
@@ -126,7 +129,7 @@ export function CosmeticsEditor({ agentId, name, onDone }: CosmeticsEditorProps)
                 .map((c) => {
                   const has = owned.has(c.id);
                   const on = worn[slot] === c.id;
-                  const m = q.data?.mints?.[c.id];
+                  const m = mints?.[c.id];
                   return (
                     <div key={c.id} className={s.styleRow} data-testid={`style-item-${c.id}`} data-owned={has ? 'yes' : 'no'}>
                       <button

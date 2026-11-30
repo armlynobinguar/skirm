@@ -2,6 +2,7 @@
 // S07 My skills (/skills, ?tab=owned). Owner: skills builder.
 // Tabs "Written by me" (GET /skills?tab=written: latest version of each skill I wrote) and "Owned"
 // (?tab=owned: versions I hold). Rows carry public fields + status only.
+// NEAR off (config.near.enabled false, the default): no royalties column (royalties are paid in NEAR).
 import { Icon, Tabs, TagChip, UnlockChip } from '@skirm/ui';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -16,6 +17,7 @@ import { Skeleton } from '@/components/states/Skeleton';
 import { qk } from '@/lib/api/queries';
 import type { SkillRow } from '@/lib/api/types';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
 import { bpsPct, near, shortDate } from './lib';
@@ -96,9 +98,7 @@ function MySkills() {
 
       {tab === 'written' ? <SkillTemplates /> : null}
 
-      <p className={s.note}>
-        Royalties are paid to your NEAR wallet on each resale.
-      </p>
+      {config.near.enabled ? <p className={s.note}>Royalties are paid to your NEAR wallet on each resale.</p> : null}
     </div>
   );
 }
@@ -114,9 +114,11 @@ function SkillTable({ rows, tab }: { rows: SkillRow[]; tab: Tab }) {
             <th scope="col" role="columnheader">Status</th>
             <th scope="col" role="columnheader">Handles</th>
             <th scope="col" role="columnheader">Needs</th>
-            <th scope="col" role="columnheader" className={s.right}>
-              Royalties
-            </th>
+            {config.near.enabled ? (
+              <th scope="col" role="columnheader" className={s.right}>
+                Royalties
+              </th>
+            ) : null}
             <th scope="col" role="columnheader">
               <span className={s.srOnly}>Actions</span>
             </th>
@@ -136,7 +138,7 @@ function subLine(r: SkillRow, tab: Tab): string {
   const parts = [`v${r.version}`];
   if (r.accountBound) parts.push('Starter skill, account-bound');
   else if (r.status === 'Draft') parts.push(`Saved ${shortDate(r.created_at)}`);
-  else parts.push(`Minted · ${bpsPct(r.royalty_bps)} royalty`);
+  else parts.push(config.near.enabled ? `Minted · ${bpsPct(r.royalty_bps)} royalty` : 'Minted');
   if (tab === 'owned' && r.creator) parts.push(`by ${r.creatorAccount.handle}`);
   return parts.join(' · ');
 }
@@ -174,7 +176,7 @@ function SkillRowView({ row: r, tab }: { row: SkillRow; tab: Tab }) {
           <span className="sk-muted">None</span>
         )}
       </td>
-      {tab === 'written' && r.royaltiesYocto !== undefined ? (
+      {!config.near.enabled ? null : tab === 'written' && r.royaltiesYocto !== undefined ? (
         <td role="cell" className={`${s.right} ${s.mono} ${s.cellRoyalties}`} data-label="Royalties" data-testid="s07-royalties">
           {near(r.royaltiesYocto)}
         </td>

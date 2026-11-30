@@ -1,11 +1,20 @@
 import { fireEvent, screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { skillRowFixture } from '@/features/skills/testFixtures';
 import { ApiError } from '@/lib/api/errors';
 import type { AgentPatch, AgentRecord, SkillWithText } from '@/lib/api/types';
 import { agentFixture, meFixture } from '@/test/fixtures';
+import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { AgentEditorScreen } from './AgentEditorScreen';
+
+// These flows are NEAR features: turn the legacy integration on (it is off by default).
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const WICK = agentFixture({
   id: 'agt_wick',
@@ -76,6 +85,15 @@ describe('agent editor', () => {
     setup();
     expect(await screen.findByTestId('agent-rent-note')).toHaveTextContent('Link a NEAR account');
     expect(screen.queryByTestId('agent-rent-price')).toBeNull();
+  });
+
+  it('with NEAR off shows no rentals, no agent account and no NEAR text', async () => {
+    config.near.enabled = false;
+    setup();
+    expect(await screen.findByTestId('agent-role-does')).toBeInTheDocument();
+    expect(screen.queryByTestId('agent-rent-note')).toBeNull();
+    expect(screen.queryByTestId('agent-rent-price')).toBeNull();
+    expect(document.body).not.toHaveTextContent(/NEAR|yocto|\.testnet/);
   });
 
   it('shows the season record from the record endpoint, bluffs included', async () => {

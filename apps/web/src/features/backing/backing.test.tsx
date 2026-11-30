@@ -1,11 +1,20 @@
 import { screen, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { config as appConfig } from '@/lib/config';
 import type { BackingConfig, BackingPosition, BackingRound } from '@/lib/api/backingTypes';
 import { meFixture } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/render';
 import { BackingScreen } from './BackingScreen';
 import { BackWriterPanel } from './BackWriterPanel';
 import { capX, isWallet, money, sharePct, termsLine, walletTx } from './lib';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  appConfig.near.enabled = true;
+});
+afterEach(() => {
+  appConfig.near.enabled = false;
+});
 
 const N = 10n ** 24n;
 

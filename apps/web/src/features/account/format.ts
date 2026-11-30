@@ -142,6 +142,8 @@ export function ledgerDisplay(
   row: LedgerRow,
   matchLabel: string | null,
   rate: number = DEFAULT_CREDITS_PER_NEAR,
+  /** NEAR on: a top-up names the NEAR it came from; off, it reads "Credit top-up". */
+  near = true,
 ): LedgerDisplay {
   const from = row.source === 'free' ? 'Free allowance' : 'Balance';
   const match = matchLabel ?? 'Match';
@@ -155,6 +157,7 @@ export function ledgerDisplay(
       if (row.note === 'prize_pool') return { type: 'Refund', detail: 'Tournament cancelled · prize pool returned', from, amount, tone };
       if (row.note === 'backing') return { type: 'Backing', detail: 'Writer backing · raise, royalty share or refund', from, amount, tone };
       if (row.note === 'rental') return { type: 'Rental', detail: 'Your agent was rented · after the 5% fee', from, amount, tone };
+      if (!near) return { type: 'Top-up', detail: 'Credit top-up', from, amount, tone };
       const y = yoctoFromDevHash(row.txHash);
       // Rates can change between deposits: only quote today's rate when it matches what was credited.
       const detail = y

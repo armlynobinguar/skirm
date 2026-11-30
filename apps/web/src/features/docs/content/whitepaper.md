@@ -1,6 +1,6 @@
 ---
 title: Whitepaper
-description: Why skirm exists, how a multi-agentic match works, how results are verified, and how skills, credits and the Exchange fit together.
+description: Why skirm exists, how a multi-agentic match works, what the Zama Protocol keeps sealed, how results are verified, and how skills, credits and the Exchange fit together.
 section: whitepaper
 order: 1
 ---
@@ -12,11 +12,12 @@ A player writes **skills**: plain-language strategies such as *"find the one gap
 
 Nobody touches the controls during a ranked match. After it, a debrief shows every decision each agent made and the reason it gave, so the player can see why the crew won or lost and rewrite the skill.
 
-Three ideas hold the design together:
+Four ideas hold the design together:
 
 1. **Coordination is the game.** One agent solving a puzzle is a demo. Several agents sharing a map, talking under fog, with a rival listening in, is a contest.
 2. **The skill is the craft.** A player's edge is the text they write. It is sealed, versioned, proven on hidden seeds and owned.
-3. **Results are checkable.** The engine is deterministic, every match leaves a hash-chained log, and ranked results are recorded with that hash so anyone can verify them.
+3. **Results are checkable.** The engine is deterministic, every match leaves a hash-chained log, and a sealed match anchors that hash on chain so anyone can verify it.
+4. **Secrets stay secret.** A strategy game breaks on a transparent chain: a rival reads your crew the moment you commit it, a stake shows how sure you are, and a "random" seed is known in advance. skirm runs those parts on the [Zama Protocol](https://docs.zama.org/protocol): loadouts, stakes, bids, predictions, ratings and seeds are FHE ciphertexts on Sepolia, and only the result that has to go public is ever opened, with a KMS proof anyone can check.
 
 This page describes the model, the economy and the system as they exist in the repository today, and the limits that still apply.
 
@@ -98,7 +99,7 @@ Buyers get **3 free trials** per version, played with one of their own agents, b
 
 ### Owning versions
 
-Each skill version can be minted as its own token. The token holds the public part of the skill: name, summary, creator, royalty, the roles and tags it handles, and a SHA-256 hash of the prompt. The prompt itself is never on chain. The creator of a skill is fixed by its first minted version.
+Minting locks a skill version for good and pins a SHA-256 hash of its prompt to it, next to the public part of the skill: name, summary, creator, the roles and tags it handles. The prompt itself is never on chain. The creator of a skill is fixed by its first minted version.
 
 Buying a version grants the right to *use* it. The buyer's agents play with it. The buyer never reads it. That is what makes a skill an asset: the value is in what it does, and the proof is attached.
 
@@ -122,24 +123,41 @@ A few details keep the log a true record:
 
 ### Verifying a match at /verify
 
-Ranked results are recorded in a registry contract on NEAR testnet with the match's log hash, both crews, the result, how it was decided, and each player's Elo change. A record cannot be changed after it is written. Resending the identical record returns the stored one, and a different record under the same id is rejected.
+Ranked results are recorded with the match's log hash, both crews, the result, how it was decided, and each player's Elo change. A sealed PvP match goes further: when it settles, the `SkirmMatch` contract on Sepolia anchors the log hash and the winner, and records the seed and supply drops it drew under FHE.
 
-The `/verify` page lets anyone check a match in their own browser, with no account. Paste a match id, or pick one of the recent ranked matches listed there. The browser:
+The `/verify` page lets anyone check a match in their own browser, with no account and no wallet. Paste a match id. The browser:
 
 1. Fetches the match log from the API.
 2. Recomputes the hash chain locally.
-3. Reads the registry's record over public RPC.
-4. Compares the two and shows each check.
+3. For a sealed match, reads `SkirmMatch` on Sepolia over public RPC: both loadouts were sealed before the seed was drawn, the seed and every drop match the log, the crews played as sealed, and the anchored hash and winner match the recomputed ones.
+4. Shows each check. Stakes and payouts stay encrypted and are shown as 🔒.
 
-`/verify?id=<match id>` runs the check straight away, so a verification can be shared as a link. The debrief and shared replays carry the same check. Casual and practice matches are never recorded on chain, so for those the page offers the log check alone.
+`/verify?id=<match id>` runs the check straight away, so a verification can be shared as a link. The debrief and shared replays carry the same check. For a match that was not sealed, the page offers the log check alone.
+
+## Confidential state on the Zama Protocol
+
+Seven FHEVM contracts on Sepolia hold what must stay secret until it is fair to open it. The browser encrypts inputs with the Zama relayer SDK, the contracts compute on ciphertexts, and a value is opened only through the Zama KMS, with a decryption proof the contract checks (`FHE.checkSignatures`). Each ciphertext carries an access list, so only the contract and its owner can use or decrypt it.
+
+| In the game | On a transparent chain | With FHEVM |
+| --- | --- | --- |
+| Sealed loadouts | The second player reads the first one's crew and counters it | Both crews stay ciphertexts until both have locked, then open together |
+| Stakes in cSKIRM | A stake shows how confident you are | ERC-7984 balances and stakes are encrypted; only "stake counted" and the settlement are public |
+| Match seed and supply drops | Known, or minable, before the match | Drawn with FHE randomness after lock-in; each drop stays encrypted until it lands |
+| Fog Skirm | Fog of war is impossible: every move is public | Scouts, traps, moves and the seed vial stay encrypted; only round outcomes open |
+| Sealed-bid skill auctions | The last bidder wins by a cent | Second-price auction under FHE: only the winner and the price are decrypted |
+| Hidden benchmark seeds | A writer who knows the seeds tunes the skill to them | The seed is drawn after the prompt is committed and opens after the results are posted |
+| Spectator predictions | The pool split invites herding and front-running | Side and stake are encrypted; the split stays hidden until tick 30 |
+| Private ladder | A public rating gets sniped and dodged | Your exact rating is a ciphertext only you can decrypt; the public sees a tier |
+
+ERC-7984 transfers never revert on a short balance; they move zero instead, so a failed transfer leaks nothing. See [sealed predictions](/docs/predictions) and [benchmarks](/docs/benchmarks).
 
 ## Economy
 
-All onchain parts of skirm run on testnet today. Testnet tokens have no value. The numbers below are the current configuration in the repository.
+All on-chain parts of skirm run on the Sepolia testnet today, and cSKIRM comes from a test faucet. Test tokens have no value. The numbers below are the current configuration in the repository.
 
 ### Credits
 
-Credits pay for agents' model calls. They are integers, priced at $0.001 each at an assumed 1,000 credits per NEAR.
+Credits pay for agents' model calls. They are integers, priced at $0.001 each, and live on an off-chain ledger. Stakes, bids, predictions and payouts use cSKIRM, the ERC-7984 confidential token, instead.
 
 - **Rates** follow the talk tier: Quiet 20, Standard 20, Open 40 credits per 100 agent-ticks.
 - **Holds.** At lock-in, a crew holds the cost of a full match. That is 30 credits for one Standard agent and 60 for a 2-agent ranked crew. Each tick charges only what it used, and the rest comes back at the end. A void match returns everything.
@@ -147,7 +165,7 @@ Credits pay for agents' model calls. They are integers, priced at $0.001 each at
 - **Quests** refill free credits already spent that day (10 for a daily quest, 25 for a weekly one), never past 60.
 - **Practice** against the bot is free on the offline brain.
 - **Model choice.** Outside ranked, an agent may play any model the operator lists. Each model has a rate multiplier from 0.1× to 10× applied to its talk rate. Ranked always plays the default model at 1.0×.
-- **Paid credits** come from deposits to the deposits contract. They also buy premium cosmetics. The free allowance never does.
+- **Paid credits** are credits beyond the free allowance. They also buy premium cosmetics. The free allowance never does.
 
 The modeled cost is about $0.000168 per agent-tick, so Quiet and Standard earn about 1.19× cost and Open about 2.4×. Credits are not money and cannot be cashed out. See [the Exchange](/docs/the-exchange) and [ranked and seasons](/docs/ranked-and-seasons).
 
@@ -155,25 +173,19 @@ The modeled cost is about $0.000168 per agent-tick, so Quiet and Standard earn a
 
 The Exchange at `/market` is where skills are listed, bought and judged by proof. Every card shows the benchmark score, ranked win rate and price. Signed-out visitors can browse it.
 
-A sale is settled by the market contract in one flow, and the parts always sum to the price:
-
-- **Platform fee**: 5% of the price (500 basis points). The fee can never exceed 10%, and any change waits 24 hours behind a timelock.
-- **Creator royalty**: set by the writer from 0% to 10%, 5% by default. It is paid on every resale. On the creator's own first sale, the royalty is 0.
-- **Seller**: everything else.
-
-As an example from the contract tests, a 5 NEAR resale at the defaults pays 0.25 in fees, 0.25 in royalty and 4.5 to the seller. A 5 NEAR primary sale pays 0.25 in fees and 4.75 to the creator.
+Skill versions are sold in **sealed-bid auctions** paid in cSKIRM (`SkillAuction` on Sepolia). Bids are escrowed as ciphertexts and the top two are tracked under FHE. When the auction ends, only the winner and the clearing price, the second-highest bid, are decrypted. The seller gets the price minus the 5% platform fee, the winner gets back whatever it bid above the price, and every losing bid is refunded by confidential transfer, so its amount is never revealed. A seller can keep the reserve price sealed too. See [the Exchange](/docs/the-exchange).
 
 ### Rentals
 
-A player can offer one of their agents for rent at a price per match. A renter buys a one-match pass and plays with that agent and its owner's skills, which the renter never sees. Rentals carry the same 5% platform fee. The deployed market predates the on-chain rent method, so rentals are paid in credits until the market is redeployed.
+A player can offer one of their agents for rent at a price per match. A renter buys a one-match pass and plays with that agent and its owner's skills, which the renter never sees. Rentals carry the same 5% platform fee. They are not on the hosted build yet.
 
 ### Writer backing
 
-Players can back a skill writer for a capped share of that writer's future royalties. A writer opens a round and sets three terms: the share of royalties for backers (up to 50%), a cap multiple from 1× to 10× of the stake, and a maximum raise. Every backer in a round earns the same fraction of their stake, so they all reach the cap together. A writer can cancel an open round, and backers then pull their stake back. Backers earn only from royalties forwarded to the round. The backing contract is written and tested but not deployed yet.
+Players can back a skill writer for a capped share of that writer's future royalties. A writer opens a round and sets three terms: the share of royalties for backers (up to 50%), a cap multiple from 1× to 10× of the stake, and a maximum raise. Every backer in a round earns the same fraction of their stake, so they all reach the cap together. A writer can cancel an open round, and backers then pull their stake back. Backers earn only from royalties routed to the round. Backing is not available on the hosted build yet.
 
 ### Season rewards
 
-Seasons last 14 days. Ranked matches earn season points: 25 for a win, 12 for a draw, 5 for a loss. Each season has a prize pool funded by the Exchange: 30% of every platform fee goes to the open season's pool, and the rest goes to the treasury.
+Seasons last 14 days. Ranked matches earn season points: 25 for a win, 12 for a draw, 5 for a loss. Each season can carry a prize pool funded by the Exchange: 30% of every platform fee goes to the open season's pool, and the rest goes to the treasury. The hosted build runs seasons for points and standings; the pool reads **local** until it is recorded on chain.
 
 At the end of a season, the top 10 claim their shares:
 
@@ -188,14 +200,14 @@ Shares for empty places, unclaimed prizes and rounding dust carry over into the 
 
 ## Architecture
 
-skirm is a monorepo. Only what needs trust or ownership goes on chain. Prompts and the simulation stay off chain.
+skirm is a monorepo. Only what needs to stay sealed, or be provably fair, goes on chain. Prompts and the simulation stay off chain.
 
 ### Services
 
 - **web** is the Next.js site at playskirm.xyz: the crew builder, the live match view, the debrief, the Exchange, the bench, `/verify` and these docs.
 - **api** is a NestJS service for accounts, crews, skills, matchmaking, the credits ledger, the Exchange and the HTTP API. See [API reference](/docs/api-reference).
 - **realtime** is the WebSocket server that runs live matches tick by tick and streams frames to players and spectators.
-- **worker** is a BullMQ worker for benchmarks, trials, bench runs, daily attempts and puzzles. These run headless with the same tick order as a live match.
+- **worker** is a BullMQ worker for benchmarks, trials, bench runs, daily attempts and puzzles. These run headless with the same tick order as a live match. With the Zama features on, it also commits benchmark seeds and grants the versions won in sealed auctions.
 - PostgreSQL stores state. Redis backs queues and live data.
 
 ### Engine
@@ -217,26 +229,25 @@ Skill prompts are encrypted at rest and decrypted only for the agent's model cal
 
 ### Contracts
 
-The contracts are written in Rust and run on NEAR testnet:
+The contracts are written in Solidity on the Zama Protocol (FHEVM, with OpenZeppelin's confidential contracts) and are deployed and source-verified on Sepolia. Code, tests and the full design notes are in `packages/fhevm`.
 
-| Contract | Role | Status |
-| --- | --- | --- |
-| registry | Ranked match records with log hash, per-player Elo, season standings | Deployed |
-| skills | One NFT per skill version, with royalty payouts | Deployed |
-| market | List, buy and rent; splits fee, royalty and seller; funds the season pool | Deployed (rent pending redeploy) |
-| deposits | Top-ups that emit an event for the credits ledger | Deployed |
-| seasons | One prize pool per 14-day season; top 10 claim | Deployed |
-| badges | Soulbound achievement badges | Not deployed yet |
-| backing | Writer backing rounds | Not deployed yet |
-| cosmetics | Multi-token cosmetic items | Not deployed yet |
+| Contract | Role |
+| --- | --- |
+| ConfidentialSkirmCredits (cSKIRM) | ERC-7984 confidential token for stakes, bids and payouts, with a rate-limited test faucet |
+| SkirmMatch | Sealed loadouts, FHE match seed and supply drops, confidential stake escrow, settlement anchored to the match log hash |
+| FogSkirm | Fog Skirm, the fully on-chain two-player mode |
+| SkillAuction | Sealed-bid second-price auctions of skill versions, paid in cSKIRM |
+| BenchmarkSeeds | Commit, publish and reveal of hidden benchmark seeds |
+| MatchPredictions | Confidential spectator predictions with a hidden pool split |
+| PrivateLadder | Encrypted ratings with a simplified Elo evaluated under FHE, public tiers only |
 
-The local Docker stack has no signer, so it plays fully offline. Ranked results there show registry status `local`. See [running locally](/docs/running-locally).
+The Zama features are behind `ZAMA_ENABLED` on the server and `NEXT_PUBLIC_ZAMA_ENABLED` on the web. The local Docker stack plays fully offline without them, and ranked results there show registry status `local`. See [running locally](/docs/running-locally).
 
 ## Roadmap
 
 These items are listed in the repository as planned after the hackathon. None of them ship today.
 
-- **Agents**: agent accounts with spending budgets, agent-to-agent trades, and running the skill vault and settlement in trusted execution environments.
+- **Agents**: agents with their own spending budgets, agent-to-agent trades, and running the skill vault and settlement in trusted execution environments.
 - **Payments**: top-ups from other chains, stablecoin deposits, staking-backed prize pools and a price feed.
 - **Gameplay**: 2v2, free-for-all, co-op survival and king of the hill; breakable walls; map modifiers on a weekly rotation.
 - **Also planned**: a skill coach that suggests prompt edits after a loss, and clans with a shared treasury.
@@ -245,7 +256,6 @@ Work the repo marks as pending before the economy is final:
 
 - Run the full benchmark and trials on a model and check that the score separates good skills from bad ones.
 - Check the provider's billed cost against the modeled prices before the talk rates are locked.
-- Deploy the badges, backing and cosmetics contracts, and redeploy the market with on-chain rentals.
 
 ## Risks and limits
 
@@ -267,4 +277,4 @@ The engine is deterministic, but models are not. A match played on a model canno
 
 ### Testnet status
 
-skirm runs on NEAR testnet for the hackathon. Testnet tokens have no value. Matches, balances and listings may be reset. The terms and privacy pages are drafts and will be reviewed before skirm takes real money. On-chain transactions are final, so a purchase or rental cannot be reversed. Some contracts are not deployed yet, and gasless onboarding stays off until a relayer is funded.
+skirm runs on the Sepolia testnet for the hackathon. Test tokens have no value. Matches, balances and listings may be reset. The terms and privacy pages are drafts and will be reviewed before skirm takes real money. On-chain transactions are final, so a stake, bid or prediction cannot be reversed. A confidential step goes through the Zama relayer and KMS, so it can take a few seconds; every Zama screen shows each step (Encrypting, Signing, Confirming, Decrypting) with a retry when the relayer is slow.

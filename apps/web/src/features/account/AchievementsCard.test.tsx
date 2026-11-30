@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Achievements, AchievementView } from '@/lib/api/types';
+import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { AchievementsCard } from './AchievementsCard';
 
@@ -36,6 +37,14 @@ const data = (badge: AchievementView['badge'] = null): Achievements => ({
 });
 
 describe('S16 achievements card', () => {
+  // Badges are minted on the legacy NEAR badges contract: these cases run with NEAR on.
+  beforeEach(() => {
+    config.near.enabled = true;
+  });
+  afterEach(() => {
+    config.near.enabled = false;
+  });
+
   it('lists progress, unlocks, rewards and badge state', async () => {
     renderWithProviders(<AchievementsCard />, { handle: 'ada', api: { achievements: async () => data() } });
     const card = await screen.findByTestId('s16-achievements');
@@ -72,5 +81,16 @@ describe('S16 achievements card', () => {
       api: { achievements: async () => data({ status: 'failed', tokenId: 't', txHash: null, owner: 'a', mintedAt: null }) },
     });
     expect(await screen.findByTestId('achievement-first_win-mint')).toHaveTextContent('Retry mint');
+  });
+});
+
+describe('S16 achievements card with NEAR off (the default)', () => {
+  it('lists achievements without badges or minting', async () => {
+    renderWithProviders(<AchievementsCard />, { handle: 'ada', api: { achievements: async () => data() } });
+    const card = await screen.findByTestId('s16-achievements');
+    await waitFor(() => expect(card).toHaveTextContent('2 of 3 · best streak 4'));
+    expect(screen.queryByTestId('achievement-first_win-mint')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('achievement-first_match-badge')).not.toBeInTheDocument();
+    expect(card).not.toHaveTextContent(/NEAR/);
   });
 });

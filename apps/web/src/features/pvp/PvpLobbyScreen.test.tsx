@@ -1,6 +1,7 @@
 import { act, screen, waitFor, within } from '@testing-library/react';
 import { rankTitle } from '@skirm/shared';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import {
   ME_ID,
@@ -14,6 +15,14 @@ import {
 } from '@/test/fixtures';
 import { PvpLobbyScreen } from './PvpLobbyScreen';
 import { v2StoreFor } from '@/features/v2/v2Store';
+
+// Prizes, earn-back and the pool are NEAR features: these run with it on (off by default).
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const WREN = 'agt_01J0000000000000000000WREN';
 
@@ -58,6 +67,18 @@ function vsFound(o: { matchId?: string; ranked?: boolean; difficulty?: 'hard' } 
 }
 
 describe('S11 Skirmish hub', () => {
+  it('with NEAR off (the default) shows no earn-back, prize pool or NEAR text', async () => {
+    config.near.enabled = false;
+    setup();
+    await ready();
+    expect(await screen.findByTestId('s11-season-clock')).toHaveTextContent('Season 3');
+    expect(screen.getByTestId('s11-season-clock')).toHaveTextContent('private ladder on Sepolia');
+    expect(screen.queryByTestId('s11-earn')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('s11-pool')).not.toBeInTheDocument();
+    expect(screen.getByTestId('s11-more-verify')).toHaveTextContent(/^Verify a match$/);
+    expect(screen.getByTestId('screen-s11')).not.toHaveTextContent(/NEAR/);
+  });
+
   it('shows the rank title, record, ladder place, the season pool and split, and the season top 10 with you marked', async () => {
     const me = rich();
     me.rank = { elo: 1240, rankedMatches: 23, wins: 14, losses: 9, draws: 0, title: rankTitle(1240).title, position: 7 };
