@@ -300,21 +300,24 @@ function Debrief({
             </b>
           </Row>
         ) : null}
-        <div className={v.verify} data-ok={data.registry === 'written' || undefined} data-testid="v2-registry">
-          <span>
-            {data.registry === 'written'
-              ? `✓ Result · Elo · replay hash → ${registry}${data.txHash ? ` · tx ${data.txHash}` : ''}`
-              : data.registry === 'pending'
-                ? `Writing result · Elo · replay hash to ${registry}…`
-                : data.registry === 'failed'
-                  ? `The write to ${registry} failed; the result here stands`
-                  : data.registry === 'local'
-                    ? 'Recorded on this server only (NEAR is off here)'
-                    : data.registry === 'casual'
-                      ? 'Casual match · not written to the registry'
-                      : 'Not written to the registry'}
-          </span>
-        </div>
+        {/* The NEAR registry line: legacy, only with config.near.enabled (sealed rounds verify on Sepolia below). */}
+        {config.near.enabled ? (
+          <div className={v.verify} data-ok={data.registry === 'written' || undefined} data-testid="v2-registry">
+            <span>
+              {data.registry === 'written'
+                ? `✓ Result · Elo · replay hash → ${registry}${data.txHash ? ` · tx ${data.txHash}` : ''}`
+                : data.registry === 'pending'
+                  ? `Writing result · Elo · replay hash to ${registry}…`
+                  : data.registry === 'failed'
+                    ? `The write to ${registry} failed; the result here stands`
+                    : data.registry === 'local'
+                      ? 'Recorded on this server only (NEAR is off here)'
+                      : data.registry === 'casual'
+                        ? 'Casual match · not written to the registry'
+                        : 'Not written to the registry'}
+            </span>
+          </div>
+        ) : null}
         {d?.draft ? <BanList bans={d.draft.bans} team={me} watch={watch} /> : null}
         {data.logHash ? (
           <div className={v.verify}>

@@ -121,7 +121,8 @@ describe('v2 match screen', () => {
     expect(screen.getByTestId('v2-ended')).toHaveTextContent('4 – 2 after 90 ticks');
     expect(screen.getByTestId('v2-hash')).toHaveTextContent('abab');
     expect(screen.getByTestId('v2-mvp')).toHaveTextContent('Wick');
-    expect(screen.getByTestId('v2-registry')).toHaveTextContent('Casual match · not written to the registry');
+    // NEAR is off by default, so the debrief has no registry line.
+    expect(screen.queryByTestId('v2-registry')).not.toBeInTheDocument();
   });
 
   it('shows cards with origin slots, floats, the heard-by ear, the comms filter, follow and pause', async () => {
