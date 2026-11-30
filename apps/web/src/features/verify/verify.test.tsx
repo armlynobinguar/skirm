@@ -1,6 +1,6 @@
 import { appendTick, startLog, type LogHeader } from '@skirm/engine/v2';
 import { fireEvent, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
 import { config } from '@/lib/config';
 import type { PublicMatchLog } from '@/lib/api/matchLogTypes';
@@ -11,6 +11,15 @@ import { testRouter } from '@/test/router';
 import { VerifyPanel } from './VerifyPanel';
 import { VerifyScreen, matchIdFrom } from './VerifyScreen';
 import { buildReport, checkChain, fetchRegistryMatch, verifyLinks, verifyMatch, type RegistryMatch } from './verify';
+
+// The registry check is a NEAR feature: these run with the legacy integration on (off by default);
+// 'with NEAR off' below covers the default.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const header: LogHeader = {
   schema: 'skirm.match/v2',
@@ -282,5 +291,45 @@ describe('/verify sample match', () => {
     fireEvent.click(first);
     expect(screen.getByTestId('verify-input')).toHaveValue('mat_r1');
     expect(testRouter.replace).toHaveBeenCalledWith('/verify?id=mat_r1');
+  });
+});
+
+describe('with NEAR off (the default)', () => {
+  beforeEach(() => {
+    config.near.enabled = false;
+  });
+
+  it('verifyMatch never reads the registry: the report is the log check', async () => {
+    const r = rpc(() => viewResult(record()));
+    const api = createFakeApi({ v2Match: async () => match(), v2MatchLog: async () => served() });
+    const report = await verifyMatch(api, 'mat_v2', { fetch: r.fetch });
+    expect(r.calls).toHaveLength(0);
+    expect(report.record).toBeNull();
+    expect(report.checks.every((c) => c.where === 'browser' && c.ok)).toBe(true);
+  });
+
+  it('/verify shows no NEAR registry check, no NEAR text and no recorded-on-NEAR list', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    const v2RecordedMatches = vi.fn(async () => []);
+    const api = createFakeApi({ v2Match: async () => match(), v2MatchLog: async () => served(), v2RecordedMatches });
+    renderWithProviders(<VerifyScreen />, { api, path: '/verify', search: '?id=mat_v2' });
+    expect(await screen.findByTestId('verify-status')).toHaveTextContent('Pass · Log checks out');
+    expect(screen.getByTestId('verify-glyph')).toHaveTextContent('✓');
+    expect(screen.getByTestId('verify-panel')).toHaveAccessibleName('Check the match log');
+    expect(screen.queryByTestId('verify-compare')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('verify-contract')).not.toBeInTheDocument();
+    expect(screen.getByTestId('verify-intro')).toHaveTextContent('Sepolia');
+    const page = screen.getByTestId('verify-screen');
+    expect(page).not.toHaveTextContent(/NEAR|nearblocks|\.testnet|registry/);
+    expect(v2RecordedMatches).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
+  });
+
+  it('a log that does not match still reads as a fail', async () => {
+    const api = createFakeApi({ v2Match: async () => match({ logHash: 'ab'.repeat(32) }), v2MatchLog: async () => served() });
+    renderWithProviders(<VerifyPanel matchId="mat_v2" auto />, { api });
+    expect(await screen.findByTestId('verify-status')).toHaveTextContent('Fail · Mismatch');
+    expect(screen.getByTestId('verify-panel')).not.toHaveTextContent(/NEAR|nearblocks/);
   });
 });

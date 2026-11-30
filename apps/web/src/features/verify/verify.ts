@@ -267,7 +267,7 @@ export function buildReport(input: {
 export async function verifyMatch(
   api: Pick<ApiClient, 'v2Match' | 'v2MatchLog'>,
   matchId: string,
-  opts: { rpcUrl?: string; contractId?: string; network?: NearNetwork; fetch?: typeof fetch } = {},
+  opts: { rpcUrl?: string; contractId?: string; network?: NearNetwork; fetch?: typeof fetch; registry?: boolean } = {},
 ): Promise<VerifyReport> {
   const match = await api.v2Match(matchId);
   if (match.status === 'live') throw new ApiError(409, 'match_live', 'the match is still being played');
@@ -276,10 +276,13 @@ export async function verifyMatch(
       if (err instanceof ApiError && err.status === 404) return null;
       throw err;
     }),
-    fetchRegistryMatch(match.id, opts).catch((err: unknown) => {
-      if (err instanceof RegistryUnavailable) return { unavailable: err.message };
-      throw err;
-    }),
+    // NEAR off (the default): no registry read; the report is the browser's log check only.
+    (opts.registry ?? config.near.enabled)
+      ? fetchRegistryMatch(match.id, opts).catch((err: unknown) => {
+          if (err instanceof RegistryUnavailable) return { unavailable: err.message };
+          throw err;
+        })
+      : Promise.resolve(null),
   ]);
   return buildReport({ match, log, record, ...(opts.contractId ? { contractId: opts.contractId } : {}), ...(opts.network ? { network: opts.network } : {}) });
 }

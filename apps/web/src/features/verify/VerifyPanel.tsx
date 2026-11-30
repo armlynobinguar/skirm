@@ -3,7 +3,8 @@
 // not recorded onchain / NEAR unreachable, each check and nearblocks links. Used on the debrief, the
 // shared replay and the standalone /verify page. Casual and practice matches are never written to
 // NEAR (`onchain={false}`): the panel then offers the browser check of the log only, without
-// promising a NEAR record.
+// promising a NEAR record. With config.near.enabled off (the default) there is no NEAR at all: the
+// panel is always the log check, and the report names no registry, contract or nearblocks link.
 import { Button } from '@skirm/ui';
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -20,6 +21,10 @@ const HEADLINE: Record<VerifyStatus, string> = {
   not_recorded: 'Not recorded onchain',
   unavailable: 'NEAR could not be read',
 };
+
+/** NEAR off: the log check passed (there is no onchain record to compare). */
+const LOG_PASS = 'Pass · Log checks out';
+const LOG_PASS_SUMMARY = 'Your browser rechained the match log and it matches the server’s hash, winner and score.';
 
 /** The big mark beside the headline: a check for a pass, a cross for a fail, a dash when there is nothing onchain to compare. */
 const GLYPH: Record<VerifyStatus, string> = { verified: '✓', mismatch: '✗', not_recorded: '–', unavailable: '!' };
@@ -47,6 +52,8 @@ export function VerifyPanel({
   onchain?: boolean;
 }) {
   const api = useApi();
+  const logOnly = !config.near.enabled;
+  if (logOnly) onchain = false;
   const [round, setRound] = useState(auto ? 1 : 0);
   const run = useQuery({
     queryKey: ['verify', matchId, round],
@@ -65,7 +72,8 @@ export function VerifyPanel({
         </span>
       ) : (
         <span className="sk-kick" data-testid="verify-offchain">
-          <b>Check the match log</b> · recomputed in your browser · only ranked results are written to NEAR
+          <b>Check the match log</b> · recomputed in your browser
+          {logOnly ? ' against the server’s hash' : ' · only ranked results are written to NEAR'}
         </span>
       )}
       <div className={s.actions}>
@@ -79,7 +87,7 @@ export function VerifyPanel({
         ) : null}
       </div>
       {run.error ? <p className={s.error} role="alert">{errorText(run.error)}</p> : null}
-      {run.data ? <VerifyResult report={run.data} /> : null}
+      {run.data ? <VerifyResult report={run.data} logOnly={logOnly} /> : null}
     </section>
   );
 }
@@ -94,41 +102,47 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Verification failed.';
 }
 
-export function VerifyResult({ report }: { report: VerifyReport }) {
+/** `logOnly` (NEAR off): the browser's log check, with no registry comparison, contract or links. */
+export function VerifyResult({ report, logOnly = !config.near.enabled }: { report: VerifyReport; logOnly?: boolean }) {
+  // NEAR off, a good log reads as a pass (not_recorded / unavailable only mean "no registry read").
+  const shown: VerifyStatus = logOnly && report.status !== 'mismatch' ? 'verified' : report.status;
+  const pass = logOnly && shown === 'verified';
   const onchainHash = report.record?.log_sha256 ?? null;
   const same = !!report.logHash && report.logHash === onchainHash;
   const onchainText = onchainHash ?? (report.status === 'unavailable' ? 'could not be read' : 'no record');
   return (
-    <div className={s.result} data-status={report.status} data-testid="verify-result">
+    <div className={s.result} data-status={shown} data-testid="verify-result">
       <div className={s.verdict}>
         <span className={s.glyph} aria-hidden="true" data-testid="verify-glyph">
-          {GLYPH[report.status]}
+          {GLYPH[shown]}
         </span>
         <div>
           <p className={s.headline} data-testid="verify-status">
-            {HEADLINE[report.status]}
+            {pass ? LOG_PASS : HEADLINE[report.status]}
           </p>
-          <p className={s.summary}>{SUMMARY[report.status]}</p>
+          <p className={s.summary}>{pass ? LOG_PASS_SUMMARY : SUMMARY[report.status]}</p>
         </div>
       </div>
-      {report.reason ? <p className={s.reason}>{report.reason}</p> : null}
-      <dl className={s.compare} data-testid="verify-compare" data-same={same || undefined}>
-        <div>
-          <dt>Log hash recomputed in your browser</dt>
-          <dd>
-            <code data-testid="verify-hash-browser">{report.logHash ?? 'could not be recomputed'}</code>
-          </dd>
-        </div>
-        <div className={s.equals} aria-label={same ? 'identical' : 'not identical'}>
-          {same ? '= identical' : onchainHash ? '≠ different' : 'nothing to compare'}
-        </div>
-        <div>
-          <dt>Log hash in the onchain record ({config.near.contracts.registry})</dt>
-          <dd>
-            <code data-testid="verify-hash-onchain">{onchainText}</code>
-          </dd>
-        </div>
-      </dl>
+      {report.reason && !logOnly ? <p className={s.reason}>{report.reason}</p> : null}
+      {logOnly ? null : (
+        <dl className={s.compare} data-testid="verify-compare" data-same={same || undefined}>
+          <div>
+            <dt>Log hash recomputed in your browser</dt>
+            <dd>
+              <code data-testid="verify-hash-browser">{report.logHash ?? 'could not be recomputed'}</code>
+            </dd>
+          </div>
+          <div className={s.equals} aria-label={same ? 'identical' : 'not identical'}>
+            {same ? '= identical' : onchainHash ? '≠ different' : 'nothing to compare'}
+          </div>
+          <div>
+            <dt>Log hash in the onchain record ({config.near.contracts.registry})</dt>
+            <dd>
+              <code data-testid="verify-hash-onchain">{onchainText}</code>
+            </dd>
+          </div>
+        </dl>
+      )}
       <ul className={s.checks} aria-label="Every check">
         {report.checks.map((c) => (
           <li key={c.id} data-ok={c.ok || undefined} data-testid={`verify-check-${c.id}`}>
@@ -141,22 +155,24 @@ export function VerifyResult({ report }: { report: VerifyReport }) {
           </li>
         ))}
       </ul>
-      {report.record ? (
+      {report.record && !logOnly ? (
         <p className={s.meta}>
           Recorded at block {report.record.block_height}
           {report.record.recorded_at_ms ? ` · ${new Date(Number(report.record.recorded_at_ms)).toISOString().replace('.000Z', 'Z')}` : ''}
         </p>
       ) : null}
-      <p className={s.links}>
-        {report.links.tx ? (
-          <a className={s.primaryLink} href={report.links.tx} target="_blank" rel="noreferrer" data-testid="verify-tx">
-            View the registry transaction on nearblocks ↗
+      {logOnly ? null : (
+        <p className={s.links}>
+          {report.links.tx ? (
+            <a className={s.primaryLink} href={report.links.tx} target="_blank" rel="noreferrer" data-testid="verify-tx">
+              View the registry transaction on nearblocks ↗
+            </a>
+          ) : null}
+          <a href={report.links.contract} target="_blank" rel="noreferrer" data-testid="verify-contract">
+            Registry contract on nearblocks ↗
           </a>
-        ) : null}
-        <a href={report.links.contract} target="_blank" rel="noreferrer" data-testid="verify-contract">
-          Registry contract on nearblocks ↗
-        </a>
-      </p>
+        </p>
+      )}
     </div>
   );
 }
