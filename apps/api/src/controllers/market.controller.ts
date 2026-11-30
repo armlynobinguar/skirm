@@ -160,9 +160,10 @@ export class MarketController {
     const { version } = parse(versionQuery, query);
     const v = await this.version(account, id, version);
     const { repos } = this.deps;
-    const [sales, listing, owned, benchmark, ranked, counters, trialsUsed] =
+    const [sales, owner, listing, owned, benchmark, ranked, counters, trialsUsed] =
       await Promise.all([
         repos.market.salesOf(v.id),
+        repos.market.lastBuyer(v.id, v.version),
         repos.market.activeListing(v.id, v.version),
         account ? repos.skills.owns(account.id, v.id, v.version) : Promise.resolve(false),
         repos.proof.benchmark(v.id, v.version),
@@ -170,8 +171,6 @@ export class MarketController {
         repos.proof.counters(v.id, v.version),
         account ? repos.proof.trialsUsed(account.id, v.id, v.version) : Promise.resolve(0),
       ]);
-    const lastSale = sales.find((s) => s.version === v.version);
-    const owner = lastSale ? await repos.accounts.get(lastSale.buyerId) : undefined;
     return {
       skill: skillPublic(v, owner ? (owner.nearAccountId ?? owner.handle) : undefined),
       /** v2 proof: the hidden benchmark (null before one is queued), the ranked record, counters. */
