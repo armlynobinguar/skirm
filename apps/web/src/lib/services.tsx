@@ -14,7 +14,8 @@ import { createCredentialsStore, type CredentialsStore } from './auth/credential
 import { createPrivyController, type PrivyClient } from './auth/privy';
 import { config, type AuthMode } from './config';
 import { RealtimeClient, type Realtime } from './realtime/client';
-import { createNearConnectWallet } from './wallet/nearConnect';
+import { createNearConnectWallet, type ConnectorFactory } from './wallet/nearConnect';
+import { WalletError } from './wallet/types';
 import type { NearWallet } from './wallet/types';
 
 export interface Services {
@@ -42,6 +43,10 @@ export const useApi = (): ApiClient => useServices().api;
 /** The shared WebSocket client. Prefer useRunStream / useMatchStream / useRealtimeMessage. */
 export const useRealtime = (): Realtime => useServices().realtime;
 
+/** Stands in for NEAR Connect while config.near.enabled is off, so the library is never imported. */
+const nearOff: ConnectorFactory = () =>
+  Promise.reject(new WalletError('wallet_unsupported', 'Wallet sign-in is not available in this build.'));
+
 /** Real services for the browser (and a socket-less, storage-less shell during SSR). */
 export function createBrowserServices(): Services {
   const privy = config.authMode === 'privy';
@@ -51,7 +56,11 @@ export function createBrowserServices(): Services {
     credentials,
     api: createApiClient({ baseUrl: config.apiUrl, credentials }),
     realtime: new RealtimeClient({ url: config.wsUrl, credentials }),
-    wallet: createNearConnectWallet({ network: config.near.network }),
+    // NEAR off (the default): the wallet never loads NEAR Connect; any use fails as unsupported.
+    wallet: createNearConnectWallet({
+      network: config.near.network,
+      ...(config.near.enabled ? {} : { factory: nearOff }),
+    }),
     ...(privy ? { privy: createPrivyController({ appId: config.privyAppId, clientId: config.privyClientId }) } : {}),
     authMode: config.authMode,
   };

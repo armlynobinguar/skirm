@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, onTestFinished } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
+import { config } from '@/lib/config';
 import { FakePrivy } from '@/test/fakePrivy';
 import { currentSeasonFixture, seasonFixture, v2LiveMatchFixture } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/render';
@@ -67,7 +68,24 @@ describe('S01 Sign in', () => {
     expect(screen.getByTestId('s01-ladder')).toHaveAttribute('href', '/leaderboards');
   });
 
-  it('pitches NEAR: skill NFTs with royalties, ranked results on the chain, /verify and the ladder', () => {
+  it('with NEAR off (the default) pitches Zama: sealed skills, FHE randomness, the private ladder, Sepolia', () => {
+    renderWithProviders(<SignInScreen />);
+    const page = screen.getByTestId('screen-s01');
+    expect(page).not.toHaveTextContent(/NEAR/);
+    const steps = screen.getByTestId('s01-steps');
+    expect(steps).toHaveTextContent('A private ladder');
+    expect(steps).toHaveTextContent('FHE');
+    expect(steps).toHaveTextContent('Sepolia');
+    expect(screen.getByTestId('s01-network')).toHaveTextContent('Sepolia');
+    expect(screen.getByTestId('s01-legal')).toHaveTextContent('Sepolia testnet.');
+    expect(screen.getByTestId('s01-verify')).toHaveAttribute('href', '/verify');
+  });
+
+  it('pitches NEAR when it is on: skill NFTs with royalties, ranked results on the chain, /verify and the ladder', () => {
+    config.near.enabled = true;
+    onTestFinished(() => {
+      config.near.enabled = false;
+    });
     renderWithProviders(<SignInScreen />);
     const steps = screen.getByTestId('s01-steps');
     expect(steps).toHaveTextContent('NFT on NEAR');
