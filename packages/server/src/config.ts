@@ -147,6 +147,11 @@ export const envSchema = z
         ),
       { message: 'must be projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>' },
     ),
+    /**
+     * NEAR_ENABLED=1|true turns the legacy NEAR integration back on (ops signer, relayer, agent
+     * accounts, cosmetics). Off by default: skirm runs on Zama (Sepolia) and every NEAR adapter is Noop.
+     */
+    NEAR_ENABLED: optional(),
     NEAR_NETWORK: enumWithDefault(['testnet', 'mainnet'] as const, 'testnet'),
     NEAR_RPC_URL: url(ENV_DEFAULTS.NEAR_RPC_URL, ['https:', 'http:']),
     NEAR_RPC_FALLBACK_URL: url(ENV_DEFAULTS.NEAR_RPC_FALLBACK_URL, ['https:', 'http:']),
@@ -336,7 +341,9 @@ export interface ServerConfig extends EnvConfig {
   devKek: boolean;
   /** Startup warnings for the app to log loudly (never contain secret values). */
   warnings: string[];
-  /** NEAR ops signer configured → Near* adapters, else Noop*. */
+  /** NEAR_ENABLED: the legacy NEAR integration is on (off by default; skirm runs on Zama). */
+  nearEnabled: boolean;
+  /** NEAR on and its ops signer configured → Near* adapters, else Noop*. */
   nearOpsConfigured: boolean;
   /** RPC endpoints in order of preference. */
   nearRpcUrls: string[];
@@ -384,8 +391,22 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
       'SKILL_KEK is the public built-in dev key and SKILL_KEK_KMS is unset: skill prompts are NOT ' +
         'protected. Fine for the local docker run; set SKILL_KEK_KMS (or a real SKILL_KEK) anywhere else.',
     );
+  const nearFlag = c.NEAR_ENABLED?.trim();
+  const nearEnabled = nearFlag === '1' || nearFlag === 'true';
+  // NEAR off: drop every NEAR credential so all NEAR adapters fall back to Noop (no NEAR writes).
+  const nearOff = nearEnabled
+    ? {}
+    : {
+        NEAR_OPS_ACCOUNT: undefined,
+        NEAR_OPS_KEY: undefined,
+        RELAYER_ACCOUNT_ID: undefined,
+        RELAYER_PRIVATE_KEY: undefined,
+        NEAR_CONTRACT_COSMETICS: undefined,
+      };
   return {
     ...c,
+    ...nearOff,
+    nearEnabled,
     SKILL_KEK: skillKek,
     SKILL_KEK_KMS: c.SKILL_KEK_KMS?.trim(),
     LLM_BASE_URL: c.LLM_BASE_URL.replace(/\/+$/, ''),
@@ -395,10 +416,10 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     kekMode,
     devKek,
     warnings,
-    nearOpsConfigured: !!(c.NEAR_OPS_ACCOUNT && c.NEAR_OPS_KEY),
+    nearOpsConfigured: nearEnabled && !!(c.NEAR_OPS_ACCOUNT && c.NEAR_OPS_KEY),
     nearRpcUrls: [...new Set([c.NEAR_RPC_URL, c.NEAR_RPC_FALLBACK_URL])],
     llmModels: parseModelCatalog(c.LLM_MODELS, c.LLM_MODEL),
-    AGENT_ACCOUNTS_PARENT: c.AGENT_ACCOUNTS_PARENT?.trim(),
-    AGENT_ACCOUNTS_PARENT_KEY: c.AGENT_ACCOUNTS_PARENT_KEY?.trim(),
+    AGENT_ACCOUNTS_PARENT: nearEnabled ? c.AGENT_ACCOUNTS_PARENT?.trim() : undefined,
+    AGENT_ACCOUNTS_PARENT_KEY: nearEnabled ? c.AGENT_ACCOUNTS_PARENT_KEY?.trim() : undefined,
   };
 }

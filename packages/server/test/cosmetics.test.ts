@@ -76,7 +76,9 @@ describe('cosmetics adapter (NEP-245)', () => {
   it('is off by default: no contract (or no signer) means no cosmetics chain', () => {
     expect(loadConfig({}).NEAR_CONTRACT_COSMETICS).toBeUndefined();
     expect(createNearAdapters(loadConfig({}), { caller: caller().c }).cosmetics).toBeUndefined();
-    const cfg = loadConfig({ NEAR_CONTRACT_COSMETICS: ' cosmetics.playskirm.testnet ' });
+    // NEAR_ENABLED off (the default) drops the contract too.
+    expect(loadConfig({ NEAR_CONTRACT_COSMETICS: 'cosmetics.playskirm.testnet' }).NEAR_CONTRACT_COSMETICS).toBeUndefined();
+    const cfg = loadConfig({ NEAR_ENABLED: 'true', NEAR_CONTRACT_COSMETICS: ' cosmetics.playskirm.testnet ' });
     expect(cfg.NEAR_CONTRACT_COSMETICS).toBe('cosmetics.playskirm.testnet');
     expect(createNearAdapters(cfg).cosmetics).toBeUndefined(); // no ops signer
     expect(createNearAdapters(cfg, { caller: caller().c }).cosmetics?.contractId).toBe(

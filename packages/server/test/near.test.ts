@@ -455,11 +455,17 @@ describe('registry and minter', () => {
     ]);
     const real = createNearAdapters(
       loadConfig({
+        NEAR_ENABLED: 'true',
         NEAR_OPS_ACCOUNT: 'ops.playskirm.testnet',
         NEAR_OPS_KEY: `ed25519:${'3'.repeat(88)}`,
       }),
     );
     expect(real.registry.kind).toBe('near');
+    // NEAR_ENABLED unset (the default): the same keys give Noop.
+    const off = createNearAdapters(
+      loadConfig({ NEAR_OPS_ACCOUNT: 'ops.playskirm.testnet', NEAR_OPS_KEY: `ed25519:${'3'.repeat(88)}` }),
+    );
+    expect(off.registry.kind).toBe('noop');
   });
 });
 
