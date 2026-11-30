@@ -1,6 +1,7 @@
 import { act, screen, within } from '@testing-library/react';
 import { rankTitle } from '@skirm/shared';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { config } from '@/lib/config';
 import { preferencesStore } from '@/lib/preferences';
 import { meFixture } from '@/test/fixtures';
 import { renderWithProviders } from '@/test/render';
@@ -25,7 +26,8 @@ describe('TopBar', () => {
     const bar = screen.getByTestId('topbar');
     const dock = within(bar).getByTestId('account-dock');
     expect(await within(dock).findByTestId('topbar-signin')).toHaveAttribute('href', '/');
-    expect(within(dock).getByText('Testnet')).toBeInTheDocument();
+    expect(within(dock).getByText('Sepolia')).toBeInTheDocument();
+    expect(dock).not.toHaveTextContent(/NEAR/);
     expect(within(dock).queryByTestId('account-badge')).not.toBeInTheDocument();
     expect(within(dock).queryByTestId('topbar-credits')).not.toBeInTheDocument();
     expect(within(bar).getByTestId('nav-leaderboards')).toHaveAttribute('aria-current', 'page');
@@ -55,32 +57,53 @@ describe('TopBar', () => {
     expect(api.me).toHaveBeenCalledTimes(1);
   });
 
-  it('shows the linked wallet with its NEAR balance and the ranked Elo with its title', async () => {
+  it('with NEAR off (the default) shows no wallet cell, no NEAR text and never calls the RPC', async () => {
     const fetch = stubRpc('3204000000000000000000000');
-    const me = meFixture({
-      account: { id: 'acc_1', handle: 'ada', nearAccountId: 'ada.testnet' },
-      rank: { elo: 1240, rankedMatches: 4, wins: 3, losses: 1, draws: 0, title: rankTitle(1240).title, position: null },
-    });
+    const me = meFixture({ account: { id: 'acc_1', handle: 'ada', nearAccountId: 'ada.testnet' } });
     renderWithProviders(<AppShell>hi</AppShell>, { handle: 'ada', path: '/play', api: { me: async () => me } });
-    const wallet = await screen.findByTestId('topbar-wallet');
-    expect(await within(wallet).findByText('3.20 Ⓝ')).toBeInTheDocument();
-    expect(within(wallet).getByText('ada.testnet')).toBeInTheDocument();
-    expect(wallet).toHaveAttribute('href', '/account');
-    const body = JSON.parse((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
-    expect(body.params).toMatchObject({ request_type: 'view_account', account_id: 'ada.testnet' });
-    const elo = screen.getByTestId('topbar-elo');
-    expect(elo).toHaveTextContent('Ranked Elo1240Placement 4/5 · Breach Runner II');
-    expect(elo).toHaveAttribute('title', 'Placement 4/5 · Breach Runner II · Ranked Elo 1240');
-    // The account badge carries the tier (placement until five ranked matches).
-    expect(screen.getByTestId('topbar-tier')).toHaveTextContent('Placement 4/5');
-    expect(elo).toHaveAttribute('href', '/pvp');
+    const dock = screen.getByTestId('account-dock');
+    expect(await screen.findByTestId('topbar-elo')).toBeInTheDocument();
+    expect(screen.queryByTestId('topbar-wallet')).not.toBeInTheDocument();
+    expect(dock).not.toHaveTextContent(/NEAR|Ⓝ|\.testnet/);
+    expect(within(dock).getAllByText('Sepolia').length).toBeGreaterThan(0);
+    expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('says Not linked without a NEAR account, and never calls the RPC', async () => {
-    const fetch = stubRpc('0');
-    renderWithProviders(<AppShell>hi</AppShell>, { handle: 'ada', path: '/play', api: { me: async () => meFixture() } });
-    expect(await within(screen.getByTestId('topbar-wallet')).findByText('Not linked')).toBeInTheDocument();
-    expect(fetch).not.toHaveBeenCalled();
+  describe('with NEAR on', () => {
+    beforeEach(() => {
+      config.near.enabled = true;
+    });
+    afterEach(() => {
+      config.near.enabled = false;
+    });
+
+    it('shows the linked wallet with its NEAR balance and the ranked Elo with its title', async () => {
+      const fetch = stubRpc('3204000000000000000000000');
+      const me = meFixture({
+        account: { id: 'acc_1', handle: 'ada', nearAccountId: 'ada.testnet' },
+        rank: { elo: 1240, rankedMatches: 4, wins: 3, losses: 1, draws: 0, title: rankTitle(1240).title, position: null },
+      });
+      renderWithProviders(<AppShell>hi</AppShell>, { handle: 'ada', path: '/play', api: { me: async () => me } });
+      const wallet = await screen.findByTestId('topbar-wallet');
+      expect(await within(wallet).findByText('3.20 Ⓝ')).toBeInTheDocument();
+      expect(within(wallet).getByText('ada.testnet')).toBeInTheDocument();
+      expect(wallet).toHaveAttribute('href', '/account');
+      const body = JSON.parse((fetch.mock.calls[0] as unknown as [string, RequestInit])[1].body as string);
+      expect(body.params).toMatchObject({ request_type: 'view_account', account_id: 'ada.testnet' });
+      const elo = screen.getByTestId('topbar-elo');
+      expect(elo).toHaveTextContent('Ranked Elo1240Placement 4/5 · Breach Runner II');
+      expect(elo).toHaveAttribute('title', 'Placement 4/5 · Breach Runner II · Ranked Elo 1240');
+      // The account badge carries the tier (placement until five ranked matches).
+      expect(screen.getByTestId('topbar-tier')).toHaveTextContent('Placement 4/5');
+      expect(elo).toHaveAttribute('href', '/pvp');
+    });
+
+    it('says Not linked without a NEAR account, and never calls the RPC', async () => {
+      const fetch = stubRpc('0');
+      renderWithProviders(<AppShell>hi</AppShell>, { handle: 'ada', path: '/play', api: { me: async () => meFixture() } });
+      expect(await within(screen.getByTestId('topbar-wallet')).findByText('Not linked')).toBeInTheDocument();
+      expect(fetch).not.toHaveBeenCalled();
+    });
   });
 
   it('puts the account badge in the top bar; a click opens the card, Escape and a link close it', async () => {

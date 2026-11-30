@@ -2,10 +2,12 @@
 // S16 Achievements card: permanent milestones from GET /achievements (progress, unlock date, the
 // cosmetic some of them grant) and Mint badge, which mints an unlocked one as a soulbound badge on
 // the `badges` contract (POST /achievements/:id/badge). Without a NEAR signer the api records it as
-// `local`; with one it needs a linked NEAR account (422 near_account_required).
+// `local`; with one it needs a linked NEAR account (422 near_account_required). Badges are a NEAR
+// feature: with config.near.enabled off (the default) the card lists achievements only.
 import { Badge, Button, Meter } from '@skirm/ui';
 import { useToast } from '@/components/toast/ToastProvider';
 import { useAchievements, useMintBadge } from '@/lib/api/queries';
+import { config } from '@/lib/config';
 import type { AchievementView } from '@/lib/api/types';
 import s from './account.module.css';
 import a from './achievements.module.css';
@@ -19,6 +21,7 @@ export function AchievementsCard() {
   const toast = useToast();
   const list = q.data?.achievements;
   const done = list?.filter((x) => x.unlocked).length ?? 0;
+  const badges = config.near.enabled;
 
   const onMint = (x: AchievementView) =>
     mint.mutate(x.id, {
@@ -69,7 +72,7 @@ export function AchievementsCard() {
                 <Meter value={x.progress} max={x.target} label={`${x.title}: ${x.progress} of ${x.target}`} />
               )}
               {x.cosmetic ? <span className={a.meta}>Reward: {x.cosmetic.name}</span> : null}
-              {x.unlocked ? (
+              {badges && x.unlocked ? (
                 x.badge && x.badge.status !== 'failed' ? (
                   <span className={a.badge} data-testid={`achievement-${x.id}-badge`}>
                     {BADGE_LABEL[x.badge.status]}
@@ -91,7 +94,9 @@ export function AchievementsCard() {
           ))}
         </ul>
       )}
-      <p className={s.note}>Badges are soulbound: they stay on the NEAR account they are minted to and can never be sold or moved.</p>
+      {badges ? (
+        <p className={s.note}>Badges are soulbound: they stay on the NEAR account they are minted to and can never be sold or moved.</p>
+      ) : null}
     </section>
   );
 }

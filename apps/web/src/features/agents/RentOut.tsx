@@ -8,6 +8,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type CSSProperties } from 'react';
 import { useToast } from '@/components/toast/ToastProvider';
+import { config } from '@/lib/config';
 import { ApiError } from '@/lib/api/errors';
 import { qk } from '@/lib/api/queries';
 import { formatNear, parseNear } from '@/lib/constants';
@@ -17,7 +18,7 @@ import e from './agentEditor.module.css';
 /** The market's platform fee on rentals, as on skill sales (contracts/market DEFAULT_FEE_BPS). */
 export const RENTAL_FEE_BPS = 500n;
 
-export function RentOut({ agentId, agentName, linked }: { agentId: string; agentName: string; linked: boolean }) {
+function RentOutNear({ agentId, agentName, linked }: { agentId: string; agentName: string; linked: boolean }) {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -79,4 +80,9 @@ export function RentOut({ agentId, agentName, linked }: { agentId: string; agent
       </span>
     </section>
   );
+}
+
+/** Rentals are paid in NEAR: nothing renders (and no api call) while config.near.enabled is off. */
+export function RentOut(props: { agentId: string; agentName: string; linked: boolean }) {
+  return config.near.enabled ? <RentOutNear {...props} /> : null;
 }

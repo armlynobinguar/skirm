@@ -23,6 +23,7 @@ import { qk, useMe, useMyMatches } from '@/lib/api/queries';
 import { errorCopy, isApiError } from '@/lib/api/errors';
 import type { Agent, AgentPatch, Me, MyMatch } from '@/lib/api/types';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { STARTER_AGENTS, formatNear } from '@/lib/constants';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
@@ -80,11 +81,9 @@ function ProfileBody() {
           </div>
           <aside className={s.aside}>
             <ProfileCard me={me.data} mode={mode} />
-            <WalletCard
-              me={me.data}
-              dev={mode === 'dev'}
-              onConnect={() => setWalletOpen(true)}
-            />
+            {config.near.enabled ? (
+              <WalletCard me={me.data} dev={mode === 'dev'} onConnect={() => setWalletOpen(true)} />
+            ) : null}
             <Link href={routes.credits()} className={s.balanceLink} data-testid="s16-credits">
               <CreditsBalance balance={me.data.credits.balance} />
             </Link>
@@ -106,16 +105,18 @@ function ProfileBody() {
       {me.isError && me.data !== undefined ? (
         <ErrorCard error={me.error} onRetry={() => void me.refetch()} />
       ) : null}
-      <ConnectWalletModal
-        open={walletOpen}
-        reason="connect"
-        onClose={() => setWalletOpen(false)}
-        onConnected={(id) => {
-          setWalletOpen(false);
-          toast.show({ tone: 'good', title: 'NEAR account linked', message: id });
-          void qc.invalidateQueries({ queryKey: qk.me });
-        }}
-      />
+      {config.near.enabled ? (
+        <ConnectWalletModal
+          open={walletOpen}
+          reason="connect"
+          onClose={() => setWalletOpen(false)}
+          onConnected={(id) => {
+            setWalletOpen(false);
+            toast.show({ tone: 'good', title: 'NEAR account linked', message: id });
+            void qc.invalidateQueries({ queryKey: qk.me });
+          }}
+        />
+      ) : null}
     </div>
   );
 }
@@ -405,7 +406,7 @@ function ProfileCard({ me, mode }: { me: Me; mode: 'dev' | 'privy' }) {
             </dd>
           </>
         ) : null}
-        {me.royaltiesYocto !== undefined ? (
+        {config.near.enabled && me.royaltiesYocto !== undefined ? (
           <>
             <dt>Royalties earned</dt>
             <dd className="sk-mono" data-testid="s16-royalties">

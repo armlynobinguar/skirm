@@ -10,6 +10,7 @@ import Link from 'next/link';
 import { useToast } from '@/components/toast/ToastProvider';
 import { errorCopy } from '@/lib/api/errors';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
 import s from './account.module.css';
@@ -78,11 +79,18 @@ export function DataCard({ handle }: { handle: string }) {
       </div>
       {open ? (
         <div className={s.cardLoose} data-testid="s16-delete">
-          <p>
-            This cannot be undone. Your sign-in, NEAR link, system prompts and rental offers are removed and your credits
-            are forfeited. Match history and sales stay, and records on the NEAR blockchain cannot be removed. Type{' '}
-            <b>{handle}</b> to confirm.
-          </p>
+          {config.near.enabled ? (
+            <p>
+              This cannot be undone. Your sign-in, NEAR link, system prompts and rental offers are removed and your credits
+              are forfeited. Match history and sales stay, and records on the NEAR blockchain cannot be removed. Type{' '}
+              <b>{handle}</b> to confirm.
+            </p>
+          ) : (
+            <p>
+              This cannot be undone. Your sign-in and system prompts are removed and your credits are forfeited. Match
+              history stays, and records already written to Sepolia cannot be removed. Type <b>{handle}</b> to confirm.
+            </p>
+          )}
           <TextField label="Your handle" value={confirm} onChange={(e) => setConfirm(e.target.value)} autoComplete="off" data-testid="s16-delete-confirm" />
           <div className={s.actions}>
             <Button variant="danger" onClick={deleteAccount} disabled={confirm !== handle || busy !== null} loading={busy === 'delete'} data-testid="s16-delete-go">

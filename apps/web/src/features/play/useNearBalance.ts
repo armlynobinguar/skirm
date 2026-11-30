@@ -56,12 +56,15 @@ export function nearShort(yocto: string | bigint): string {
   return `${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`;
 }
 
-/** The balance of `accountId` (yocto string, null if the account is not on the network). */
+/**
+ * The balance of `accountId` (yocto string, null if the account is not on the network). Never calls
+ * the RPC while the NEAR integration is off (config.near.enabled false, the default).
+ */
 export function useNearBalance(accountId: string | null | undefined) {
   return useQuery({
     queryKey: nearBalanceKey(accountId),
     queryFn: () => fetchNearBalance(accountId!),
-    enabled: !!accountId,
+    enabled: config.near.enabled && !!accountId,
     staleTime: 60_000,
     retry: 1,
   });

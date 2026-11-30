@@ -11,6 +11,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type CSSProperties } from 'react';
 import { useToast } from '@/components/toast/ToastProvider';
+import { config } from '@/lib/config';
 import { ApiError } from '@/lib/api/errors';
 import { qk, useMe } from '@/lib/api/queries';
 import type { AgentAccount } from '@/lib/api/types';
@@ -32,7 +33,7 @@ function yoctoOf(text: string): string | null {
 
 const fmt = (v: string | null) => (v === null ? '—' : `${formatNear(BigInt(v))} NEAR`);
 
-export function AgentAccountCard({ agentId, agentName }: { agentId: string; agentName: string }) {
+function AgentAccountCardNear({ agentId, agentName }: { agentId: string; agentName: string }) {
   const api = useApi();
   const qc = useQueryClient();
   const toast = useToast();
@@ -181,4 +182,9 @@ export function AgentAccountCard({ agentId, agentName }: { agentId: string; agen
       )}
     </section>
   );
+}
+
+/** Custodial NEAR agent accounts are a NEAR feature: nothing renders (and no api call) while config.near.enabled is off. */
+export function AgentAccountCard(props: { agentId: string; agentName: string }) {
+  return config.near.enabled ? <AgentAccountCardNear {...props} /> : null;
 }

@@ -2,7 +2,7 @@
 // The account badge, the last chip group of the top bar: the network diamond, your handle and your
 // credits. Clicking it opens the account card under it: the network, your handle (links to your
 // profile), then three cells: credits with the free allowance and held amount, the NEAR wallet
-// (linked account and its balance, read from the chain), and ranked Elo with its rank title. The card
+// (linked account and its balance, read from the chain; only with config.near.enabled), and ranked Elo with its rank title. The card
 // stays in the DOM while closed (hidden), so its figures are always readable by tests. Escape, a
 // click outside, a link inside and a route change close it. The last row reopens the tutorial (its
 // permanent entry point, once First steps is dismissed) and signs out. Signed out, the badge is a Sign
@@ -62,8 +62,13 @@ export function AccountDock() {
   if (screen && LIVE_SCREENS.has(screen.key)) return null;
   const credits = me.data?.credits;
   const handle = me.data?.account.handle ?? session.handle ?? 'Account';
-  const network = config.near.network === 'testnet' ? 'Testnet' : 'Mainnet';
-  const netTitle = `Every match and purchase runs on NEAR ${config.near.network}`;
+  const near = config.near.enabled;
+  // NEAR off (the default): skirm runs on Zama (FHEVM) on Sepolia, so the chip names Sepolia and
+  // the card drops the NEAR wallet cell.
+  const network = near ? (config.near.network === 'testnet' ? 'Testnet' : 'Mainnet') : 'Sepolia';
+  const netTitle = near
+    ? `Every match and purchase runs on NEAR ${config.near.network}`
+    : 'Ranked play runs on Zama (FHEVM) on Sepolia testnet';
 
   if (session.status !== 'signedIn')
     return (
@@ -132,7 +137,7 @@ export function AccountDock() {
             {handle}
           </Link>
         </div>
-        <div className="app-dock-stats">
+        <div className="app-dock-stats" style={near ? undefined : { gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
           <Link href={routes.credits()} className="app-dock-cell" data-testid="topbar-credits">
             <small>Credits</small>
             {credits ? (
@@ -150,7 +155,7 @@ export function AccountDock() {
               <span className="app-skeleton app-dock-skeleton" aria-label="Loading credits" />
             )}
           </Link>
-          <WalletCell me={me.data} />
+          {near ? <WalletCell me={me.data} /> : null}
           <EloCell me={me.data} />
         </div>
         <div className="app-dock-foot">
