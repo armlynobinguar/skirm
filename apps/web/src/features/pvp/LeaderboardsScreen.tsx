@@ -8,6 +8,8 @@
 // While the season is not recorded on the seasons contract (poolSource 'local') the pool is skirm's
 // own tally (funding + the fee share of market sales), and the card says so in plain words. An empty
 // pool says how it fills instead of showing 0.00 NEAR.
+// Prizes are paid in NEAR: with config.near.enabled off (the default) the season shows no pool and no
+// projected prize, and ranked results point to the private ladder on Sepolia instead of NEAR.
 // The tab is kept in the URL (?tab=alltime|maps|skills) for sharing; the season is the default.
 import { DEFAULTS } from '@skirm/shared';
 import { Tabs, fmt } from '@skirm/ui';
@@ -20,6 +22,7 @@ import { QueryView } from '@/components/states/QueryView';
 import { Skeleton } from '@/components/states/Skeleton';
 import { qk, useCurrentSeason, useMe, useSeasonStandings } from '@/lib/api/queries';
 import type { PlayerLadderRow, Season, Standing } from '@/lib/api/types';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
 import s from './pvp.module.css';
@@ -105,11 +108,22 @@ function SeasonBody({ season, you }: { season: Season; you: Standing | undefined
           Season {season.number}
         </h2>
         <span className={s.meta} data-testid="s14-season-countdown">
-          {season.status !== 'open' ? (season.status === 'paid' ? 'Ended · prizes paid' : 'Ended · prizes being settled') : left > 0 ? `Ends in ${fmtCountdown(left)}` : 'Ending now'}
+          {season.status !== 'open'
+            ? !config.near.enabled
+              ? 'Ended'
+              : season.status === 'paid'
+                ? 'Ended · prizes paid'
+                : 'Ended · prizes being settled'
+            : left > 0 ? `Ends in ${fmtCountdown(left)}` : 'Ending now'}
         </span>
       </div>
       <p className={s.lede} data-testid="s14-season-pool">
-        <PoolText season={season} /> Ranked wins earn {DEFAULTS.season.points.win} points, draws {DEFAULTS.season.points.draw}, losses{' '}
+        {config.near.enabled ? (
+          <>
+            <PoolText season={season} />{' '}
+          </>
+        ) : null}
+        Ranked wins earn {DEFAULTS.season.points.win} points, draws {DEFAULTS.season.points.draw}, losses{' '}
         {DEFAULTS.season.points.loss}.
       </p>
       <QueryView
@@ -124,13 +138,15 @@ function SeasonBody({ season, you }: { season: Season; you: Standing | undefined
                     Play ranked
                   </Link>
                   <Link href={routes.verify()} className="app-link-strong" data-testid="s14-empty-verify">
-                    See how results are verified on NEAR
+                    {config.near.enabled ? 'See how results are verified on NEAR' : 'See how matches are verified'}
                   </Link>
                 </span>
               }
             >
-              <b>The board is open.</b> No one has played a ranked match this season yet, so your first win takes first place. Every
-              ranked result is written to NEAR, where anyone can check it.
+              <b>The board is open.</b> No one has played a ranked match this season yet, so your first win takes first place.{' '}
+              {config.near.enabled
+                ? 'Every ranked result is written to NEAR, where anyone can check it.'
+                : 'Ranked results feed a private ladder on Sepolia: ratings stay encrypted, only tiers show.'}
             </EmptyState>
           )
         }
@@ -193,9 +209,11 @@ function StandingsTable({ rows, total, you }: { rows: Standing[]; total: number;
               <th scope="col" className={s.num}>
                 Elo
               </th>
-              <th scope="col" className={s.num}>
-                Projected prize
-              </th>
+              {config.near.enabled ? (
+                <th scope="col" className={s.num}>
+                  Projected prize
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody>
@@ -228,7 +246,9 @@ function StandingRow({ r, you }: { r: Standing; you: boolean }) {
         {r.wins}–{r.losses}–{r.draws}
       </td>
       <td className={s.num}>{fmt(r.elo)}</td>
-      <td className={s.num}>{r.projectedPrizeYocto === null ? '—' : nearText(r.projectedPrizeYocto)}</td>
+      {config.near.enabled ? (
+        <td className={s.num}>{r.projectedPrizeYocto === null ? '—' : nearText(r.projectedPrizeYocto)}</td>
+      ) : null}
     </tr>
   );
 }

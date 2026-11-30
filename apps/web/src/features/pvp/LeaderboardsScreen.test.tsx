@@ -1,9 +1,18 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
+import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { ME_ID, currentSeasonFixture, meFixture, playerLadderRowFixture, seasonFixture, standingFixture } from '@/test/fixtures';
 import { LeaderboardsScreen } from './LeaderboardsScreen';
+
+// Prizes, earn-back and the pool are NEAR features: these run with it on (off by default).
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const ADA = { id: ME_ID, handle: 'ada' };
 
@@ -27,6 +36,24 @@ function setup(api: NonNullable<Parameters<typeof renderWithProviders>[1]>['api'
 beforeEach(() => window.history.replaceState(null, '', '/leaderboards'));
 
 describe('S14 Leaderboards', () => {
+  it('with NEAR off (the default) shows no prize pool, no projected prize and no NEAR text', async () => {
+    config.near.enabled = false;
+    setup();
+    expect(await screen.findByRole('heading', { name: 'Season 3' })).toBeInTheDocument();
+    expect(screen.getByTestId('s14-season-pool')).toHaveTextContent(/^Ranked wins earn 25 points, draws 12, losses 5\.$/);
+    expect(await screen.findByTestId('s14-season-row-1')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Projected prize' })).not.toBeInTheDocument();
+    expect(document.body).not.toHaveTextContent(/NEAR/);
+  });
+
+  it('with NEAR off the empty season points to the private ladder, not NEAR', async () => {
+    config.near.enabled = false;
+    setup({ seasonStandings: async () => ({ rows: [], total: 0 }) });
+    expect(await screen.findByTestId('s14-empty-verify')).toHaveTextContent('See how matches are verified');
+    expect(document.body).toHaveTextContent('private ladder on Sepolia');
+    expect(document.body).not.toHaveTextContent(/NEAR/);
+  });
+
   it('shows the season: number, countdown, the local pool and the standings with projected prizes', async () => {
     const { api } = setup();
     expect(await screen.findByRole('heading', { name: 'Season 3' })).toBeInTheDocument();
