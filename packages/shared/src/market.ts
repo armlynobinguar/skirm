@@ -9,7 +9,7 @@ const BPS = 10_000n;
 /** Exact decimal NEAR string ("4.75") → yoctoNEAR. */
 export function nearToYocto(near: string): bigint {
   const m = /^(\d+)(?:\.(\d{1,24}))?$/.exec(near.trim());
-  if (!m) throw new RangeError(`not a NEAR amount: ${near}`);
+  if (!m) throw new RangeError(`not a decimal amount: ${near}`);
   const frac = (m[2] ?? '').padEnd(24, '0');
   return BigInt(m[1]!) * YOCTO_PER_NEAR + BigInt(frac);
 }

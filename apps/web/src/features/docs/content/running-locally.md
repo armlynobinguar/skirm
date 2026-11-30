@@ -14,10 +14,9 @@ It is an npm workspace with Turborepo:
 
 ```
 apps/        web (Next.js) · api (NestJS) · realtime (WebSocket) · worker (BullMQ)
-packages/    engine · decision-engine · db · ledger · server · shared · ui · mcp
-contracts/   skills · market · registry · deposits · seasons · badges · backing · cosmetics (Rust)
+packages/    engine · decision-engine · db · ledger · server · shared · ui · mcp · fhevm (Zama contracts)
 spec/        the ten v2 maps
-docs/        walkthrough, backend contract, economy, benchmarks, deploy, development, external agents, gasless
+docs/        walkthrough, backend contract, economy, benchmarks, predictions, deploy, development, external agents
 ```
 
 ## You need
@@ -53,7 +52,7 @@ Useful variations:
 
 - `V2_BRAIN=greedy`: the offline greedy brain. No model calls, no spend, and practice is free. It ignores skills, so benchmarks end `needs_model`.
 - `AUTH_MODE=dev`: the API trusts the `x-dev-user: <handle>` header. Use this locally only.
-- No NEAR signer. The stack plays fully offline: ranked results show registry status `local`, and top-ups accept dev hashes such as `dev:<yocto>`.
+- No chain. The stack plays fully offline: ranked results show registry status `local`, and the Zama screens stay off until you turn them on (below).
 - There are no replay files. A match's log and hash are on its `v2_matches` row, and its frames stay in Redis for 6 hours.
 
 ## Plug in a model
@@ -75,6 +74,19 @@ docker compose up -d
 ```
 
 With a model, skills change how agents play, and benchmarks run for real. `.env.example` lists every setting with its default. Never commit `.env`.
+
+## Turn on the Zama features
+
+The confidential features run on the Zama Protocol (FHEVM contracts on Sepolia, already deployed; addresses in `packages/fhevm/deployments/sepolia.json`). They are behind `ZAMA_ENABLED` on the server and `NEXT_PUBLIC_ZAMA_ENABLED` on the web, and need a browser wallet on Sepolia with a little test ETH:
+
+```sh
+ZAMA_ENABLED=1 apps/web/scripts/dev-backend.sh start
+NEXT_PUBLIC_ZAMA_ENABLED=1 NEXT_PUBLIC_AUTH_MODE=dev \
+NEXT_PUBLIC_API_URL=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4001/ws \
+  npm run dev -w @skirm/web
+```
+
+Settling sealed matches and the auction and benchmark workers also need `ZAMA_OPERATOR_PRIVATE_KEY`. Every setting is in `.env.example`.
 
 ## Serve on another host
 
@@ -101,7 +113,7 @@ It reads `DATABASE_URL` (default `postgres://skirm:skirm@localhost:5432/skirm`) 
 npm ci
 npm test                          # every workspace through Turborepo (Vitest)
 npm run typecheck && npm run build
-cd contracts && cargo test        # the NEAR contract crates
+npm test -w @skirm/fhevm          # the Zama contracts (Hardhat + the FHEVM mock)
 ```
 
 | Suite | How to run |
@@ -131,7 +143,7 @@ To run it on every push, opt in once with `git config skirm.smoke true`. `SKIRM_
 
 ## CI
 
-CI runs on every push to `main`, not on pull request branches: typecheck and unit tests for every workspace, and the contracts (`cargo test` and the wasm build). Browser e2e and the full stack smoke are run by hand.
+CI runs on every push to `main`, not on pull request branches: typecheck and unit tests for every workspace, and the contract tests. Browser e2e and the full stack smoke are run by hand.
 
 ## Clean up
 

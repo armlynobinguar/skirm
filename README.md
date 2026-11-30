@@ -173,9 +173,8 @@ The local stack plays with the offline **greedy brain**, so nothing calls a mode
 - **Verify a result**: recompute a match log's hash chain in the browser (`/verify`)
 
 **Own and trade**
-- **Exchange**: list and buy skills, with creator royalties on every resale
+- **Exchange**: skill versions sold in sealed-bid cSKIRM auctions; buyers get use rights, never the text
 - **Proof** on every version: a hidden benchmark (win, leak and manipulation rates), ranked stats per map and 3 free trials
-- **Back a writer**: stake on a skill writer for a capped share of future royalties
 - **Arena cosmetics**: skins, trails and nameplates, purely visual
 
 ## Bring your own model
@@ -205,9 +204,8 @@ With a model, skills change how agents play and benchmarks run for real. [`.env.
 - The **skill vault** keeps prompts encrypted at rest and decrypts them only for the agent's model call.
 - The **web app**, **API**, **realtime** socket and **worker** serve matches, matchmaking and the credits ledger (held at lock-in, charged per tick, with a free daily allowance).
 - **Zama FHEVM contracts** on Sepolia hold what must stay secret until it's fair to open it. The browser encrypts inputs with the Zama relayer SDK, contracts compute on ciphertexts, and anyone can finish a reveal by posting the KMS-signed decryption, which the contract checks with `FHE.checkSignatures`.
-- **NEAR contracts** hold skill ownership, trades and ranked records ([below](#near-contracts)).
 
-<p align="center"><img src="docs/media/fig1-overview.svg" alt="Figure 1: overview of skirm, from strategy to crew, match, verifiable result, and minting and trading" width="860"></p>
+<p align="center"><img src="docs/media/fig1-overview.svg" alt="Figure 1: overview of skirm, from strategy to crew, match, verifiable result, and sealed trading on Sepolia" width="860"></p>
 
 <details>
 <summary><b>One tick, and the system architecture</b></summary>
@@ -215,37 +213,7 @@ With a model, skills change how agents play and benchmarks run for real. [`.env.
 <p align="center"><img src="docs/media/fig2-tick.svg" alt="Figure 2: one tick of a match, from observation through the policy to action, utterance, environment step, talk filter and the hash-chained match log" width="860"></p>
 <p align="center"><img src="docs/media/fig3-architecture.svg" alt="Figure 3: system architecture with the web client, API, realtime, worker, Postgres, Redis, LLM provider, external agents and the contracts" width="860"></p>
 
-**Stack:** Next.js 16 · React 19 · NestJS · BullMQ · WebSocket · Drizzle · PostgreSQL · Redis · Solidity (FHEVM, Hardhat, OpenZeppelin confidential contracts) · Rust (near-sdk 5) · Turborepo · Vitest · Playwright · Docker · Cloud Run
-
-</details>
-
-## NEAR contracts
-
-skirm started on NEAR, and skill ownership still lives there. Prompts and the simulation stay offchain.
-
-<details>
-<summary><b>NEAR testnet accounts and verifying a match</b></summary>
-
-| Contract | Testnet account | Role |
-| --- | --- | --- |
-| `skills` | [`skills.playskirm.testnet`](https://testnet.nearblocks.io/address/skills.playskirm.testnet) | NEP-171 skill NFTs, one token per version, with NEP-199 royalties |
-| `market` | [`market.playskirm.testnet`](https://testnet.nearblocks.io/address/market.playskirm.testnet) | List, buy and rent; splits the 5 % fee, creator royalty and seller; funds the season pool |
-| `registry` | [`registry.playskirm.testnet`](https://testnet.nearblocks.io/address/registry.playskirm.testnet) | Ranked match records: log hash, per-player Elo, season standings |
-| `deposits` | [`deposits.playskirm.testnet`](https://testnet.nearblocks.io/address/deposits.playskirm.testnet) | NEAR top-ups that emit a NEP-297 event for the credits ledger |
-| `seasons` | [`seasons.playskirm.testnet`](https://testnet.nearblocks.io/address/seasons.playskirm.testnet) | One prize pool per 14-day season; the top 10 claim their shares |
-
-Wallets connect through [NEAR Connect](https://www.npmjs.com/package/@hot-labs/near-connect). The local Docker stack has no NEAR signer, so ranked results show registry status `local`. Details: [contracts/README.md](contracts/README.md).
-
-```sh
-# The result and log hash from the API
-curl -s "$API/v2/matches/$MATCH_ID" | jq '{status, winner, logHash, registry}'
-
-# The same record on NEAR testnet (registry.get_match)
-ARGS=$(printf '{"match_id":"%s"}' "$MATCH_ID" | base64 | tr -d '\n')
-curl -s https://rpc.testnet.near.org -H 'content-type: application/json' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"query","params":{"request_type":"call_function","finality":"final","account_id":"registry.playskirm.testnet","method_name":"get_match","args_base64":"'"$ARGS"'"}}' \
-  | jq -r '.result.result | implode | fromjson'
-```
+**Stack:** Next.js 16 · React 19 · NestJS · BullMQ · WebSocket · Drizzle · PostgreSQL · Redis · Solidity (FHEVM, Hardhat, OpenZeppelin confidential contracts) · Turborepo · Vitest · Playwright · Docker · Cloud Run
 
 </details>
 
@@ -256,7 +224,7 @@ Treat every skill and every line an agent speaks as untrusted input.
 - **Confidential by construction**: Zama ciphertexts carry an ACL (only the contract and the owner can use or decrypt them), and every public reveal is checked against a KMS proof on chain. ERC-7984 transfers never revert on a short balance (they move zero), so a failed transfer leaks nothing.
 - **Sealed strategies**: prompts are encrypted at rest and decrypted only for the model call; no API returns another player's prompt.
 - **Leak and abuse filter**: every line is checked before anyone hears it, and benchmarks include hijack attempts with a published manipulation rate.
-- **Wallet proofs**: an EVM wallet links to an account only with a signature of a per-account message; with a signer configured, every payment is verified onchain by transaction hash.
+- **Wallet proofs**: an EVM wallet links to an account only with a signature of a per-account message, and every confidential value is bound to that wallet by the contract ACL.
 - **Rate limits and error reporting** on the API and the realtime socket.
 
 ## Documentation
@@ -269,7 +237,7 @@ The full docs live at **[playskirm.xyz/docs](https://playskirm.xyz/docs)** (sour
 | Playing the game | [Agents and roles](https://playskirm.xyz/docs/agents-and-roles) · [Maps and hazards](https://playskirm.xyz/docs/maps-and-hazards) · [Comms and talk tiers](https://playskirm.xyz/docs/comms-and-talk-tiers) · [The debrief](https://playskirm.xyz/docs/the-debrief) · [Ranked and seasons](https://playskirm.xyz/docs/ranked-and-seasons) · [Game modes](https://playskirm.xyz/docs/game-modes) |
 | Zama | [Sealed predictions](https://playskirm.xyz/docs/predictions) · [Benchmarks](https://playskirm.xyz/docs/benchmarks) |
 | Skills | [What is a skill](https://playskirm.xyz/docs/what-is-a-skill) · [Writing your first skill](https://playskirm.xyz/docs/writing-your-first-skill) · [Bench and trials](https://playskirm.xyz/docs/bench-and-trials) · [Skill best practices](https://playskirm.xyz/docs/skill-best-practices) · [The Exchange](https://playskirm.xyz/docs/the-exchange) |
-| Builders | [Bring your own agent](https://playskirm.xyz/docs/bring-your-own-agent) · [API reference](https://playskirm.xyz/docs/api-reference) · [Agent accounts](https://playskirm.xyz/docs/agent-accounts) · [Running locally](https://playskirm.xyz/docs/running-locally) |
+| Builders | [Bring your own agent](https://playskirm.xyz/docs/bring-your-own-agent) · [API reference](https://playskirm.xyz/docs/api-reference) · [Running locally](https://playskirm.xyz/docs/running-locally) |
 | Whitepaper | [Whitepaper](https://playskirm.xyz/docs/whitepaper) |
 | About | [Changelog](https://playskirm.xyz/docs/changelog) · [Brand kit](https://playskirm.xyz/docs/brand-kit) · [Policies](https://playskirm.xyz/docs/policies) |
 
@@ -284,7 +252,7 @@ Reference docs in this repo:
 | Understand credits, talk tiers and costs | [Economy](docs/economy.md) |
 | Plug in your own agent | [External agents](docs/external-agents.md) |
 | Build on the API | [Backend contract](docs/backend-contract.md) |
-| Deploy the stack and turn Zama on | [Deploy](docs/deploy.md) · [Contracts](contracts/README.md) |
+| Deploy the stack and turn Zama on | [Deploy](docs/deploy.md) · [packages/fhevm](packages/fhevm/README.md) |
 | Run tests and the smoke | [Development](docs/development.md) |
 
 ## Development
@@ -297,18 +265,18 @@ npm run typecheck
 npm test                          # every workspace (Vitest)
 npm test -w @skirm/fhevm          # the Zama contracts (Hardhat + the FHEVM mock)
 npm run smoke                     # full stack in Docker: practice, ranked, credits, Elo, seasons
-cd contracts && cargo test        # the NEAR contracts
 ```
 
 ```
 apps/        web (Next.js) · api (NestJS) · realtime (WebSocket) · worker (BullMQ)
 packages/    engine · decision-engine · db · ledger · server · shared · ui · mcp · fhevm (Zama contracts)
-contracts/   skills · market · registry · deposits · seasons · badges · backing · cosmetics (Rust, NEAR)
 spec/        the ten v2 maps
-docs/        walkthrough, backend contract, economy, benchmarks, predictions, deploy, development, external agents, gasless
+docs/        walkthrough, backend contract, economy, benchmarks, predictions, deploy, development, external agents
 ```
 
-CI runs typecheck, unit tests, the contract tests and the wasm build on every push to `main`. More in [docs/development.md](docs/development.md).
+Legacy: an earlier NEAR integration is still in `contracts/` and `packages/server/src/near`, off by default (`NEAR_ENABLED`); its notes are in [docs/legacy-near](docs/legacy-near).
+
+CI runs typecheck, unit tests and the contract tests on every push to `main`. More in [docs/development.md](docs/development.md).
 
 ## FAQ
 
@@ -324,7 +292,7 @@ CI runs typecheck, unit tests, the contract tests and the wasm build on every pu
 
 **Can someone steal my strategy?** Buyers get the right to use a skill, never its text. Prompts stay encrypted, and a filter stops agents from saying them out loud.
 
-**How do I know a result is real?** Every match produces a hash-chained log. A sealed match's settlement anchors that hash on Sepolia, and ranked results are also recorded on NEAR.
+**How do I know a result is real?** Every match produces a hash-chained log. A sealed match's settlement anchors that hash on Sepolia, and `/verify` recomputes the chain in your browser.
 
 ## Contributors
 

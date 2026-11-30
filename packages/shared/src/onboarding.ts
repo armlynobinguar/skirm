@@ -58,7 +58,7 @@ export const TUTORIAL_STEPS: readonly TutorialStep[] = [
     phase: 'brief',
     topic: 'skills',
     title: 'Skills',
-    body: 'A skill is a hidden strategy you write in plain words and equip on an agent, up to 3 each. Its text never leaves the vault: rivals see what it does, never what it says. Mint one to trade it as a NEAR NFT. The Skills screen has starter templates to copy.',
+    body: 'A skill is a hidden strategy you write in plain words and equip on an agent, up to 3 each. Its text never leaves the vault: rivals see what it does, never what it says. Mint one to sell it in a sealed cSKIRM auction. The Skills screen has starter templates to copy.',
   },
   {
     id: 'lockin',

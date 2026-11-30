@@ -14,7 +14,7 @@ npm ci && scripts/smoke.sh                 # in a second shell, once web answers
 - The web app is on http://localhost:3000 (sign in with any handle).
 - `api` is on http://localhost:4000 and `realtime` on ws://localhost:4001/ws. Postgres and Redis have no host ports, so a native Postgres or Redis on 5432/6379 doesn't clash.
 - `migrate` runs once before api, worker and realtime start (`service_completed_successfully`).
-- Defaults are `V2_BRAIN=greedy` (the offline greedy brain: no model calls, no spend, practice is free) and `AUTH_MODE=dev`, so sign in with the `x-dev-user: <handle>` header. Override them from the shell (`V2_BRAIN=model docker compose up`, which also needs `LLM_API_KEY`) or from a `.env` file. `LLM_BASE_URL` and `LLM_MODEL` pick any OpenAI-compatible provider and model (`.env.example`; default OpenRouter and `anthropic/claude-haiku-5.5`); a local Ollama on the host is `LLM_BASE_URL=http://host.docker.internal:11434/v1` with `V2_BRAIN=model` and no key. `V2_TICK_MS` sets the tick (default 2000 ms, at least 50). Model keys, Privy and NEAR settings also come from `.env`. Compose always sets `DATABASE_URL` and `REDIS_URL` itself.
+- Defaults are `V2_BRAIN=greedy` (the offline greedy brain: no model calls, no spend, practice is free) and `AUTH_MODE=dev`, so sign in with the `x-dev-user: <handle>` header. Override them from the shell (`V2_BRAIN=model docker compose up`, which also needs `LLM_API_KEY`) or from a `.env` file. `LLM_BASE_URL` and `LLM_MODEL` pick any OpenAI-compatible provider and model (`.env.example`; default OpenRouter and `anthropic/claude-haiku-5.5`); a local Ollama on the host is `LLM_BASE_URL=http://host.docker.internal:11434/v1` with `V2_BRAIN=model` and no key. `V2_TICK_MS` sets the tick (default 2000 ms, at least 50). Model keys, Privy and Zama settings also come from `.env`. Compose always sets `DATABASE_URL` and `REDIS_URL` itself.
 - There are no replay files: a match's log and its hash are on its `v2_matches` row, and its frames stay in Redis for 6 hours for replays.
 - The browser talks to api and realtime directly. `web` is built with `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_WS_URL` from `PUBLIC_API_URL` / `PUBLIC_WS_URL` (defaults `http://localhost:4000`, `ws://localhost:4001/ws`), because Next inlines `NEXT_PUBLIC_*` at build time, and api allows CORS from `CORS_ORIGINS` (default `http://localhost:3000,http://127.0.0.1:3000`). To serve on another host or port, set all three and rebuild web: `PUBLIC_API_URL=http://myhost:4000 PUBLIC_WS_URL=ws://myhost:4001/ws CORS_ORIGINS=http://myhost:3000 docker compose up --build`.
 - `scripts/smoke.sh` is the end-to-end check. It first checks the web app (`GET /` serves the sign-in screen and the bundle names `API_URL`; `WEB_BROWSER=1` adds a headless Chromium sign-in that sees 60 free credits and the Practice tile), then health, dev sign-in and the new-account defaults, a practice match against the greedy bot over WebSocket (`scripts/ws-v2.cjs`) that ends with a log hash, the stored match and its messages, credits unchanged, and a two-client ranked match with Elo ±24 (placement K-factor) and both players in the current season. `API_URL`, `WS_URL` and `WEB_URL` point it at another stack, `SKIP_WEB=1` skips the web checks, and `SKIP_PVP=1` skips the ranked match. It prints PASS/FAIL per check and exits non-zero on any failure.
@@ -51,7 +51,7 @@ The layout follows System Architecture, everything in `us-central1`. One project
 | Postgres | Supabase project `dzbiuvcfwegxyavzemfe` (staging) | reached through the Supavisor session pooler over TLS ("Database (Supabase)" below); the old Cloud SQL instance is kept for rollback (Appendix) |
 | Redis | Memorystore for Redis `skirm-redis-<env>` | Basic, 1 GiB, `maxmemory-policy=noeviction` (BullMQ) |
 | Maps | Cloud Storage | bucket `<project>-<env>-maps` (for later; maps are bundled) |
-| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-near-ops-key`, `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-relayer-private-key` (api only: the gasless relayer's `RELAYER_PRIVATE_KEY`; needs the `RELAYER_ACCOUNT_ID` variable, and the deploy stops if only one of the two is set; [gasless.md](gasless.md)), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below) |
+| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below) |
 | Skill vault key | Cloud KMS | key ring `skill-vault`, key `skill-prompt-kek-<env>` (`SKILL_KEK_KMS`) |
 | Images | Artifact Registry | repo `skirm`, tagged with the commit |
 | Runtime identity | service account `skirm-run-<env>` | reads only `<env>-*` secrets |
@@ -64,7 +64,7 @@ Redis has no public endpoint: the Cloud Run pieces reach it through Direct VPC e
 - A Supabase project for Postgres, its database password and its session-pooler host ("Database (Supabase)" below).
 - An API key for an OpenAI-compatible model provider (default: OpenRouter with `anthropic/claude-haiku-5.5`). Without it every match plays the offline greedy brain and benchmarks and trials end `needs_model`; `scripts/deploy-gcp.sh` sets `V2_BRAIN=model` when `<env>-llm-api-key` (or the older `<env>-openrouter-api-key`) exists, `greedy` otherwise. Another provider or model: set the `LLM_BASE_URL`, `LLM_MODEL` (and optionally `LLM_PLANNER_MODEL`, `LLM_PRICE_INPUT_USD`, `LLM_PRICE_OUTPUT_USD`) repository variables, which `deploy.yml` passes to the script; unset keeps the defaults.
 - The Privy app id and its **verification key** (Privy dashboard → Basics → API keys → "Verify with key instead"; a `-----BEGIN PUBLIC KEY-----` PEM, not the `privy_app_secret_…`). Add the web URL to Privy's allowed domains (Basics → Domains and clients). Never run a deployed environment with `AUTH_MODE=dev`: dev mode trusts any `x-dev-user` header.
-- NEAR testnet accounts, with the contracts deployed (`contracts/README.md`, seasons included) and the `ops` account's key (`NEAR_OPS_ACCOUNT`, `<env>-near-ops-key`; a full-access key, see `contracts/README.md`). Without them the Noop adapters record ranked results as `local` and season pools read `local`.
+- For the confidential features: a Sepolia account with test ETH as the Zama operator (its key becomes `<env>-zama-operator-key`), and the `packages/fhevm` contracts deployed (they already are; addresses in `packages/fhevm/deployments/sepolia.json`). See "Zama Protocol (Sepolia)" below.
 
 ### Match logs and the skill vault key
 
@@ -115,8 +115,8 @@ gcloud secrets create $ENV-database-url --data-file=dburl
 shred -u dburl
 
 gcloud secrets create $ENV-privy-verification-key --data-file=privy-es256.pub.pem
-# Optional: $ENV-llm-api-key (or the older $ENV-openrouter-api-key), $ENV-bench-secret (openssl rand -hex 32), $ENV-near-ops-key, $ENV-ops-token,
-# $ENV-relayer-private-key (api only), $ENV-database-ssl-ca (a PEM CA, becomes DATABASE_SSL_CA). The runtime account's secretAccessor binding above covers every $ENV- secret.
+# Optional: $ENV-llm-api-key (or the older $ENV-openrouter-api-key), $ENV-bench-secret (openssl rand -hex 32), $ENV-ops-token,
+# $ENV-zama-operator-key, $ENV-database-ssl-ca (a PEM CA, becomes DATABASE_SSL_CA). The runtime account's secretAccessor binding above covers every $ENV- secret.
 ```
 
 ### Each deploy
@@ -132,7 +132,7 @@ Env vars and secrets are merged into each service (`--update-env-vars`, `--updat
 Notes:
 - `gcloud run worker-pools` uses gRPC. `scripts/deploy-gcp.sh` falls back to the REST API by itself. From an environment whose proxy only passes HTTPS/1.1 (Claude Code cloud sessions), create or update the worker pool with the Cloud Run v2 REST API instead (`POST https://run.googleapis.com/v2/projects/$P/locations/$R/workerPools?workerPoolId=worker-$ENV`, same env, secrets and `vpcAccess` as `api-<env>`, `scaling.manualInstanceCount: 1`).
 - A proxy that attaches a GCP token to `*.run.app` requests gets `401 invalid_token` from the public services. Don't scope the GCP credential to `*.run.app`.
-- All three backend services get the shared secret set for simplicity; `<env>-ops-token` and `<env>-relayer-private-key` go to the api only. To follow the trust table in System Architecture exactly, drop the model key (`LLM_API_KEY` / `OPENROUTER_API_KEY`; the api then casts replays with the template caster) and `BENCH_SECRET` from `api` and the Privy key from `worker`.
+- All three backend services get the shared secret set for simplicity; `<env>-ops-token` goes to the api only. To follow the trust table in System Architecture exactly, drop the model key (`LLM_API_KEY` / `OPENROUTER_API_KEY`; the api then casts replays with the template caster) and `BENCH_SECRET` from `api` and the Privy key from `worker`.
 - `api`, `realtime` and `web` are public (`--allow-unauthenticated`), because the app does its own auth with Privy. `worker` and `migrate` have no endpoint.
 - `scripts/smoke.sh` needs `AUTH_MODE=dev`, so it runs against local or a throwaway dev-auth stack only, never a deployed environment.
 - Map files load from the bundled `spec/maps`. The `maps` bucket is for later.
@@ -178,7 +178,7 @@ gcloud iam service-accounts add-iam-policy-binding $SA --project=$P --role=roles
   --member="principalSet://iam.googleapis.com/projects/$NUM/locations/global/workloadIdentityPools/github/attribute.repository_id/1441348378"
 ```
 
-Repository variables (Settings → Secrets and variables → Actions → Variables; none are secret): `GCP_PROJECT`, `GCP_WIF_PROVIDER` (`projects/<number>/locations/global/workloadIdentityPools/github/providers/skirm`), `GCP_DEPLOY_SA` and `PRIVY_APP_ID`. Optional: `NEAR_OPS_ACCOUNT` (the platform signer; read only when the `<env>-near-ops-key` secret exists) and the model settings `LLM_BASE_URL`, `LLM_MODEL`, `LLM_PLANNER_MODEL`, `LLM_PRICE_INPUT_USD` and `LLM_PRICE_OUTPUT_USD` (unset: OpenRouter and its default model; the deploy sets `V2_BRAIN=model`, and without the `<env>-llm-api-key` or `<env>-openrouter-api-key` secret every agent plays the greedy brain). For the custom domain, also `PUBLIC_API_URL` (`https://api.playskirm.xyz`), `PUBLIC_WS_URL` (`wss://rt.playskirm.xyz/ws`) and `CORS_ORIGINS` (`https://playskirm.xyz,<web run.app URL>`); without them the deploy points web at the run.app URLs and the api refuses the custom domain's origin. Run `scripts/deploy-gcp.sh` by hand with the same three variables. Also optional, passed to the services only when set: `LLM_MODELS` (the per-agent model catalog, JSON; [economy.md](economy.md)), `BACKING_CONTRACT` (empty keeps writer backing off on staging), `NEAR_RENTALS_ONCHAIN`, `RELAYER_ACCOUNT_ID` and `RELAYER_FREE_TXS` (gasless onboarding, with the `<env>-relayer-private-key` secret), and `SAMPLE_MATCH_ID`, which is baked into the web image as `NEXT_PUBLIC_SAMPLE_MATCH_ID` (the ranked, recorded match behind `/verify`'s "Try a sample match"; empty hides the button). No value may contain `@`.
+Repository variables (Settings → Secrets and variables → Actions → Variables; none are secret): `GCP_PROJECT`, `GCP_WIF_PROVIDER` (`projects/<number>/locations/global/workloadIdentityPools/github/providers/skirm`), `GCP_DEPLOY_SA` and `PRIVY_APP_ID`. Optional: the model settings `LLM_BASE_URL`, `LLM_MODEL`, `LLM_PLANNER_MODEL`, `LLM_PRICE_INPUT_USD` and `LLM_PRICE_OUTPUT_USD` (unset: OpenRouter and its default model; the deploy sets `V2_BRAIN=model`, and without the `<env>-llm-api-key` or `<env>-openrouter-api-key` secret every agent plays the greedy brain). For the custom domain, also `PUBLIC_API_URL` (`https://api.playskirm.xyz`), `PUBLIC_WS_URL` (`wss://rt.playskirm.xyz/ws`) and `CORS_ORIGINS` (`https://playskirm.xyz,<web run.app URL>`); without them the deploy points web at the run.app URLs and the api refuses the custom domain's origin. Run `scripts/deploy-gcp.sh` by hand with the same three variables. Also optional, passed to the services only when set: `LLM_MODELS` (the per-agent model catalog, JSON; [economy.md](economy.md)), and `SAMPLE_MATCH_ID`, which is baked into the web image as `NEXT_PUBLIC_SAMPLE_MATCH_ID` (the ranked, recorded match behind `/verify`'s "Try a sample match"; empty hides the button). No value may contain `@`.
 
 ### Zama Protocol (Sepolia)
 
@@ -318,14 +318,14 @@ client cannot pick a fresh bucket by sending its own header:
 
 | Bucket | Default | Routes |
 | --- | --- | --- |
-| strict | 20 / min (`RATE_LIMIT_STRICT`) | `POST /auth/session`, `/credits/deposits`, `/rentals/:offerId`, `/market/:id/purchase`, `/listing`, `/trial`, `/skills/:id/mint`, `/cosmetics/:id/buy`: NEAR RPC, paid work, sign-in |
+| strict | 20 / min (`RATE_LIMIT_STRICT`) | `POST /auth/session`, `/credits/deposits`, `/rentals/:offerId`, `/market/:id/purchase`, `/listing`, `/trial`, `/skills/:id/mint`, `/cosmetics/:id/buy`: chain RPC, paid work, sign-in |
 | general | 300 / min (`RATE_LIMIT_GENERAL`) | everything else; `GET /health` is never limited |
 
 Over the limit: 429 `rate_limited` with `Retry-After`. If Redis is down the limiter lets requests
 through rather than taking the api with it. The realtime server caps each connection at 30 messages
 per 10 s (one `rate_limited` error, then the rest are dropped).
 
-These limits stop one client flooding NEAR RPC or the queues. Volumetric attacks belong at the edge:
+These limits stop one client flooding the chain RPC or the queues. Volumetric attacks belong at the edge:
 put the Cloud Run services behind an external HTTPS load balancer with a Cloud Armor policy (a
 per-IP `rate-based-ban` rule, for example 600 requests per minute, and the preconfigured WAF rules).
 
