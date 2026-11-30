@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { config } from '@/lib/config';
 import type { ApiClient } from '@/lib/api/client';
 import { ApiError } from '@/lib/api/errors';
 import { meFixture } from '@/test/fixtures';
@@ -15,6 +16,14 @@ import {
   skillRowFixture,
   skillWithTextFixture,
 } from './testFixtures';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 afterEach(() => window.history.replaceState(null, '', '/'));
 

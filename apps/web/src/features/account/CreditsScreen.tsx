@@ -8,6 +8,8 @@
 // wallet, so a judge can top up without NEAR. Otherwise the linked wallet signs
 // `deposits.deposit()` with the amount attached (src/lib/wallet) and the tx hash is sent to
 // POST /credits/deposits; "Try again" after a failed POST re-sends that hash, never signs twice.
+// NEAR off (config.near.enabled false, the default): the balance, the free daily allowance, the cSKIRM
+// faucet and balance (ZamaCreditsSlot) and the ledger. No NEAR top-up, wallet card or explorer links.
 import { DEFAULTS } from '@skirm/shared';
 import { Button, Icon, Meter, TextField, TopUpPanel, fmt, type TopUpPack } from '@skirm/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,6 +22,7 @@ import { useToast } from '@/components/toast/ToastProvider';
 import { qk, useMe, useMyMatches } from '@/lib/api/queries';
 import type { CreditsWithRows, LedgerRow } from '@/lib/api/types';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { DAILY_FREE_ALLOWANCE, formatNear, parseNear } from '@/lib/constants';
 import { TIER_INFO, TIER_ORDER, fmtRate } from '@/features/agents/agentView';
 import { mapById } from '@/features/arena/world';
@@ -81,6 +84,7 @@ function CreditsBody() {
   const toast = useToast();
   const { mode } = useSession();
   const dev = mode === 'dev';
+  const nearOn = config.near.enabled;
   const signer = useNearSigner();
   const credits = useCredits();
   const me = useMe();
@@ -99,8 +103,8 @@ function CreditsBody() {
   // new deposit, so the same NEAR is never sent twice.
   const [unrecorded, setUnrecorded] = useState<Pending | null>(null);
   useEffect(() => {
-    if (!dev) setUnrecorded(signedDeposit.load());
-  }, [dev]);
+    if (!dev && nearOn) setUnrecorded(signedDeposit.load());
+  }, [dev, nearOn]);
   const settle = () => {
     signedDeposit.save(null);
     setUnrecorded(null);
@@ -175,7 +179,7 @@ function CreditsBody() {
       </nav>
       <h1 className="app-h1">Credits</h1>
 
-      {unrecorded && !depositing ? (
+      {nearOn && unrecorded && !depositing ? (
         <div className="app-banner is-warning" role="status" data-testid="s15-unrecorded">
           <Icon name="warning" size={16} />
           <span>
@@ -225,75 +229,79 @@ function CreditsBody() {
       ) : null}
 
       <div className={s.grid3}>
-        <BalanceCard query={credits} />
+        <BalanceCard query={credits} nearOn={nearOn} />
 
-        <section className={s.topup} aria-label="Top up credits" data-testid="s15-topup">
-          <TopUpPanel
-            packs={PACKS}
-            creditsPerNear={rate}
-            defaultIndex={1}
-            network="Testnet"
-            pending={depositing !== null}
-            onConfirm={(pk) => {
-              const yocto = parseNear(String(pk.near));
-              begin({ yocto, credits: creditsForYocto(yocto, rate) });
-            }}
-          />
-          <CustomAmount disabled={depositing !== null} rate={rate} onSubmit={begin} />
-          {dev ? (
-            <p className={s.note} data-testid="s15-dev-note">
-              Dev mode: deposits are simulated with a test receipt, so no wallet or NEAR is needed.
-            </p>
-          ) : null}
-        </section>
+        {nearOn ? (
+          <section className={s.topup} aria-label="Top up credits" data-testid="s15-topup">
+            <TopUpPanel
+              packs={PACKS}
+              creditsPerNear={rate}
+              defaultIndex={1}
+              network="Testnet"
+              pending={depositing !== null}
+              onConfirm={(pk) => {
+                const yocto = parseNear(String(pk.near));
+                begin({ yocto, credits: creditsForYocto(yocto, rate) });
+              }}
+            />
+            <CustomAmount disabled={depositing !== null} rate={rate} onSubmit={begin} />
+            {dev ? (
+              <p className={s.note} data-testid="s15-dev-note">
+                Dev mode: deposits are simulated with a test receipt, so no wallet or NEAR is needed.
+              </p>
+            ) : null}
+          </section>
+        ) : null}
 
-        <WalletCard
-          nearAccountId={nearAccountId}
-          loading={me.isPending}
-          onConnect={() => setWalletOpen('connect')}
-        />
+        {nearOn ? (
+          <WalletCard nearAccountId={nearAccountId} loading={me.isPending} onConnect={() => setWalletOpen('connect')} />
+        ) : null}
 
         <ZamaCreditsSlot />
       </div>
 
-      <Ledger query={credits} pending={depositing} rate={rate} />
+      <Ledger query={credits} pending={depositing} rate={rate} nearOn={nearOn} />
 
-      <ConnectWalletModal
-        open={walletOpen !== null}
-        reason={walletOpen === 'top_up' ? 'top_up' : 'connect'}
-        {...(walletOpen === 'top_up' && amount
-          ? { summary: `Top up ${formatNear(amount.yocto, 24)} NEAR for ${fmt(amount.credits)} credits` }
-          : {})}
-        onClose={() => setWalletOpen(null)}
-        onConnected={() => {
-          const next = walletOpen;
-          setWalletOpen(null);
-          void qc.invalidateQueries({ queryKey: qk.me });
-          if (next === 'top_up' && amount) setConfirmOpen(true);
-        }}
-      />
-      <ConfirmTransactionModal
-        open={confirmOpen && amount !== null}
-        item={amount ? `Top up ${fmt(amount.credits)} credits` : 'Top up credits'}
-        priceYocto={amount?.yocto ?? '0'}
-        title="Top up credits"
-        itemDetail={`${formatNear(amount?.yocto ?? '0', 24)} NEAR at ${fmt(rate)} credits per NEAR`}
-        account={nearAccountId ?? (dev ? 'dev deposit (no wallet)' : null)}
-        note="The NEAR goes to the game's deposit contract. Credits are added once NEAR confirms it; they cannot be withdrawn."
-        doneTitle="Credits added"
-        doneMessage={
-          credited !== null || amount
-            ? `${fmt(credited ?? amount!.credits)} credits are in your balance.`
-            : 'Credits are in your balance.'
-        }
-        onConfirm={confirm}
-        onClose={() => setConfirmOpen(false)}
-      />
+      {nearOn ? (
+        <>
+          <ConnectWalletModal
+            open={walletOpen !== null}
+            reason={walletOpen === 'top_up' ? 'top_up' : 'connect'}
+            {...(walletOpen === 'top_up' && amount
+              ? { summary: `Top up ${formatNear(amount.yocto, 24)} NEAR for ${fmt(amount.credits)} credits` }
+              : {})}
+            onClose={() => setWalletOpen(null)}
+            onConnected={() => {
+              const next = walletOpen;
+              setWalletOpen(null);
+              void qc.invalidateQueries({ queryKey: qk.me });
+              if (next === 'top_up' && amount) setConfirmOpen(true);
+            }}
+          />
+          <ConfirmTransactionModal
+            open={confirmOpen && amount !== null}
+            item={amount ? `Top up ${fmt(amount.credits)} credits` : 'Top up credits'}
+            priceYocto={amount?.yocto ?? '0'}
+            title="Top up credits"
+            itemDetail={`${formatNear(amount?.yocto ?? '0', 24)} NEAR at ${fmt(rate)} credits per NEAR`}
+            account={nearAccountId ?? (dev ? 'dev deposit (no wallet)' : null)}
+            note="The NEAR goes to the game's deposit contract. Credits are added once NEAR confirms it; they cannot be withdrawn."
+            doneTitle="Credits added"
+            doneMessage={
+              credited !== null || amount
+                ? `${fmt(credited ?? amount!.credits)} credits are in your balance.`
+                : 'Credits are in your balance.'
+            }
+            onConfirm={confirm}
+            onClose={() => setConfirmOpen(false)}
+          />
+        </>
+      ) : null}
     </div>
   );
 }
 
-function BalanceCard({ query }: { query: ReturnType<typeof useCredits> }) {
+function BalanceCard({ query, nearOn }: { query: ReturnType<typeof useCredits>; nearOn: boolean }) {
   const now = useNow(30_000);
   const qc = useQueryClient();
   const c = query.data;
@@ -355,7 +363,9 @@ function BalanceCard({ query }: { query: ReturnType<typeof useCredits> }) {
           </div>
           {c.balance === 0 ? (
             <p className={s.note} data-testid="s15-balance-empty">
-              No paid credits yet. Top up to keep playing after the free allowance.
+              {nearOn
+                ? 'No paid credits yet. Top up to keep playing after the free allowance.'
+                : 'No paid credits yet. The free allowance refills every day at 00:00 UTC.'}
             </p>
           ) : null}
           {query.isError ? (
@@ -476,10 +486,12 @@ function Ledger({
   query,
   pending,
   rate,
+  nearOn,
 }: {
   query: ReturnType<typeof useCredits>;
   pending: Pending | null;
   rate: number;
+  nearOn: boolean;
 }) {
   const [shown, setShown] = useState(PAGE);
   const matches = useMyMatches();
@@ -540,8 +552,8 @@ function Ledger({
                   </tr>
                 ) : null}
                 {rows.slice(0, shown).map((row) => {
-                  const d = ledgerDisplay(row, matchLabel(row), rate);
-                  const tx = row.txHash ? explorerTxUrl(row.txHash) : null;
+                  const d = ledgerDisplay(row, matchLabel(row), rate, nearOn);
+                  const tx = row.txHash && nearOn ? explorerTxUrl(row.txHash) : null;
                   return (
                     <tr key={row.id} role="row" data-testid={`s15-ledger-row-${row.id}`} data-type={row.type}>
                       <td role="cell" className={s.dateCell}>{formatUtc(row.createdAt)}</td>
@@ -556,7 +568,7 @@ function Ledger({
                       </td>
                       <td role="cell" className={s.linkCell}>
                         {row.matchId ? <Link href={routes.matchResult(row.matchId)}>Match</Link> : null}
-                        {row.txHash ? (
+                        {row.txHash && nearOn ? (
                           tx ? (
                             <a className={s.txLink} href={tx} target="_blank" rel="noreferrer">
                               {shortHash(row.txHash)}

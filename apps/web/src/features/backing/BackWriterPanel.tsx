@@ -10,10 +10,16 @@ import { qk } from '@/lib/api/queries';
 import { useSession } from '@/lib/auth/session';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
+import { config as appConfig } from '@/lib/config';
 import { BackForm, RoundSummary } from './BackRound';
 import b from './backing.module.css';
 
-export function BackWriterPanel({ skillId, isCreator }: { skillId: string; isCreator: boolean }) {
+export function BackWriterPanel(props: { skillId: string; isCreator: boolean }) {
+  // Backing runs on NEAR only: nothing (and no backing requests) with NEAR off.
+  return appConfig.near.enabled ? <BackWriter {...props} /> : null;
+}
+
+function BackWriter({ skillId, isCreator }: { skillId: string; isCreator: boolean }) {
   const api = useApi();
   const signedOut = useSession().status === 'signedOut';
   const config = useQuery({ queryKey: qk.backing.config, queryFn: () => api.backingConfig(), retry: false });

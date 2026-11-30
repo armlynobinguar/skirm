@@ -1,7 +1,8 @@
 // S10: the seller's "Cancel listing" on their own listing: DELETE /market/:id/listing, then (outside
 // dev mode) the market.delist call the api names, signed by the linked wallet.
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { config } from '@/lib/config';
 import type { ApiClient } from '@/lib/api/client';
 import type { CancelListingResponse } from '@/lib/api/types';
 import { meFixture } from '@/test/fixtures';
@@ -9,6 +10,14 @@ import { FakeWallet } from '@/test/fakeWallet';
 import { renderWithProviders } from '@/test/render';
 import { SkillDetailScreen } from './SkillDetailScreen';
 import { ME_ID, SKILL_ID, marketDetailFixture } from './testFixtures';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const linked = () => meFixture({ account: { ...meFixture().account, nearAccountId: 'ada.testnet' } });
 const mine = () => marketDetailFixture({ listing: { ...marketDetailFixture().listing!, sellerId: ME_ID } });

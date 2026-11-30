@@ -1,7 +1,7 @@
 // S15 outside dev mode: the linked wallet signs deposits.deposit() with the amount attached and the
 // tx hash goes to POST /credits/deposits. FakeWallet stands in for NEAR Connect.
 import { screen, waitFor } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
 import type { CreditsWithRows } from '@/lib/api/types';
 import { config } from '@/lib/config';
@@ -10,6 +10,14 @@ import { meFixture } from '@/test/fixtures';
 import { FakeWallet } from '@/test/fakeWallet';
 import { renderWithProviders } from '@/test/render';
 import { CreditsScreen } from './CreditsScreen';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const credits = (o: Partial<CreditsWithRows> = {}): CreditsWithRows => ({
   balance: 0,

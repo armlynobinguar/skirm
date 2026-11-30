@@ -14,6 +14,8 @@
 // Public: signed-out visitors browse the Exchange and open any skill read-only (GET /market and
 // GET /market/:skillId need no session); buy, trial, equip and back show "Sign in to …" instead,
 // and the My skills tab asks them to sign in.
+// NEAR off (config.near.enabled false, the default): the Exchange is the sealed cSKIRM auctions plus
+// skill browsing by proof. No NEAR prices, no price sort, no backing link, creators by handle.
 import { Badge, Button, TextField } from '@skirm/ui';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
@@ -27,9 +29,10 @@ import { Skeleton } from '@/components/states/Skeleton';
 import { qk, useMe } from '@/lib/api/queries';
 import type { MarketCard, MarketSort, SkillRow, SkillStatus, SkillView } from '@/lib/api/types';
 import { useSession } from '@/lib/auth/session';
+import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
-import { TAGS, near } from './lib';
+import { TAGS, creatorName, near } from './lib';
 import { SkillArt, rarityOf, useTilt } from './parts';
 import { RoleTag } from './RoleTag';
 import { SkillDrawer } from './SkillDetailScreen';
@@ -38,10 +41,10 @@ import { ZamaBenchmarkSeedsChip } from '@/features/zama/benchmarks/ZamaBenchmark
 import s from './skills.module.css';
 import x from './exchange.module.css';
 
-const SORTS: { id: MarketSort; label: () => string }[] = [
+const SORTS: { id: MarketSort; label: () => string; near?: true }[] = [
   { id: 'winrate', label: () => 'Ranked win rate' },
   { id: 'benchmark', label: () => 'Benchmark score' },
-  { id: 'price', label: () => 'Price, low to high' },
+  { id: 'price', label: () => 'Price, low to high', near: true },
   { id: 'new', label: () => 'Newest' },
 ];
 
@@ -112,7 +115,9 @@ function Marketplace({ initial, initialCards }: { initial: string | null; initia
     <div className={x.page} data-testid="screen-s09">
       <section className={x.head}>
         <div>
-          <span className="sk-kick">NEAR testnet · 5% platform fee · royalty up to 10%</span>
+          <span className="sk-kick" data-testid="s09-kicker">
+            {config.near.enabled ? 'NEAR testnet · 5% platform fee · royalty up to 10%' : 'Sealed bids · cSKIRM on Sepolia'}
+          </span>
           <h1 className={x.title}>{tab === 'mine' ? 'My skills' : 'Exchange'}</h1>
         </div>
         <div className={x.tabs} role="tablist" aria-label="Skills" onKeyDown={onTabKey}>
@@ -136,12 +141,20 @@ function Marketplace({ initial, initialCards }: { initial: string | null; initia
           ))}
         </div>
         <p className={x.lede}>
-          {tab === 'mine'
-            ? 'Skills you wrote and skills you hold. Pick one to see its proof, list it or equip it.'
-            : 'Find a skill by proof: its ranked win rate and the benchmark the platform runs at mint, on seeds the seller never sees. You buy the right to use a skill, never its text.'}{' '}
-          <Link href={routes.backing()} data-testid="s09-backing">
-            {tab === 'mine' ? 'Raise from backers' : 'Back a writer'}
-          </Link>
+          {config.near.enabled ? (
+            <>
+              {tab === 'mine'
+                ? 'Skills you wrote and skills you hold. Pick one to see its proof, list it or equip it.'
+                : 'Find a skill by proof: its ranked win rate and the benchmark the platform runs at mint, on seeds the seller never sees. You buy the right to use a skill, never its text.'}{' '}
+              <Link href={routes.backing()} data-testid="s09-backing">
+                {tab === 'mine' ? 'Raise from backers' : 'Back a writer'}
+              </Link>
+            </>
+          ) : tab === 'mine' ? (
+            'Skills you wrote and skills you hold. Pick one to see its proof, auction it or equip it.'
+          ) : (
+            'Find a skill by proof: its ranked win rate and the benchmark the platform runs at mint, on seeds the seller never sees. Skills sell in sealed-bid auctions: you win the right to use a skill, never its text.'
+          )}
         </p>
       </section>
 
@@ -193,12 +206,13 @@ function ExchangeList({ sel, onSelect, initialCards }: { sel: string | null; onS
   });
 
   const needle = search.trim().toLowerCase();
-  const cards = forSaleFirst(market.data ?? []).filter(
+  const all = market.data ?? [];
+  const cards = (config.near.enabled ? forSaleFirst(all) : all).filter(
     (c) =>
       !needle ||
       c.skill.name.toLowerCase().includes(needle) ||
       c.creator.handle.toLowerCase().includes(needle) ||
-      (c.creator.nearAccountId ?? '').toLowerCase().includes(needle),
+      (config.near.enabled && (c.creator.nearAccountId ?? '').toLowerCase().includes(needle)),
   );
   const meId = me.data?.account.id;
 
@@ -234,7 +248,7 @@ function ExchangeList({ sel, onSelect, initialCards }: { sel: string | null; onS
               onChange={(e) => setSort(e.target.value as MarketSort)}
               data-testid="s09-sort"
             >
-              {SORTS.map((o) => (
+              {SORTS.filter((o) => config.near.enabled || !o.near).map((o) => (
                 <option key={o.id} value={o.id}>
                   {o.label()}
                 </option>
@@ -340,7 +354,9 @@ function MineList({ sel, onSelect }: { sel: string | null; onSelect: (id: string
           </ButtonLink>
         }
       >
-        You have no skills yet. Write one, or buy one on the Exchange.
+        {config.near.enabled
+          ? 'You have no skills yet. Write one, or buy one on the Exchange.'
+          : 'You have no skills yet. Write one, or win one in a sealed auction on the Exchange.'}
       </EmptyState>
     );
   return (
@@ -383,8 +399,8 @@ interface CardModel {
 function fromMarket(c: MarketCard, meId: string | undefined): CardModel {
   return {
     skill: c.skill,
-    creator: c.creator.nearAccountId ?? c.creator.handle,
-    priceYocto: c.priceYocto,
+    creator: creatorName(c.creator),
+    priceYocto: config.near.enabled ? c.priceYocto : null,
     owned: c.owned,
     mine: !!meId && c.creator.id === meId,
     v2: { rankedWinRate: c.rankedWinRate, rankedMatches: c.rankedMatches, benchmarkScore: c.benchmarkScore, benchmarkSeeds: c.benchmarkSeeds ?? null },
@@ -395,7 +411,7 @@ function fromRow(row: SkillRow, held: boolean, meId: string | undefined): CardMo
   const mine = !!meId && row.creatorAccount.id === meId;
   return {
     skill: row,
-    creator: row.creatorAccount.nearAccountId ?? row.creatorAccount.handle,
+    creator: creatorName(row.creatorAccount),
     priceYocto: null,
     owned: held,
     mine,
@@ -482,9 +498,9 @@ function Card({ card: c, selected, onSelect }: { card: CardModel; selected: bool
             <span className={x.price} data-testid="s09-price">
               {near(c.priceYocto)}
             </span>
-          ) : (
+          ) : config.near.enabled ? (
             <span className={x.notForSale}>Not for sale</span>
-          )}
+          ) : null}
         </span>
       </span>
     </button>

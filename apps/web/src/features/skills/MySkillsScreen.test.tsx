@@ -1,9 +1,18 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { config } from '@/lib/config';
 import { ApiError } from '@/lib/api/errors';
 import { renderWithProviders } from '@/test/render';
 import { MySkillsScreen } from './MySkillsScreen';
 import { SECRET_PROMPT, SKILL_ID, skillRowFixture, skillWithTextFixture } from './testFixtures';
+
+// These tests cover the NEAR flows: NEAR on for each test, back to the default (off) after.
+beforeEach(() => {
+  config.near.enabled = true;
+});
+afterEach(() => {
+  config.near.enabled = false;
+});
 
 const written = [
   skillRowFixture({ status: 'Draft' }),
