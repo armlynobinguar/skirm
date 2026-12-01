@@ -8,7 +8,7 @@ import { authHeaders } from '../auth/credentials';
 import type { MatchDecisions } from './decisions';
 import type { PublicMatchLog } from './matchLogTypes';
 import { ApiError, errorFromBody } from './errors';
-import type { EvmLink, SealedAuctionCard, SealedAuctionList } from './zamaTypes';
+import type { EvmLink, SealedAuctionCard, SealedAuctionList, SecretMissionBoard, SecretMissionClaim } from './zamaTypes';
 import type { Campaign, CampaignStart } from './campaignTypes';
 import type {
   BackingConfig,
@@ -180,6 +180,10 @@ export interface ApiClient {
   sealedAuctions(skillId?: string): Promise<SealedAuctionList>;
   /** POST /zama/auctions: registers the caller's on-chain SkillAuction auction of a version it holds. */
   registerSealedAuction(body: { skillId: string; version: number; auctionId: string }): Promise<SealedAuctionCard>;
+  /** GET /zama/secret-mission: today's and yesterday's secret missions (404 `missions_disabled` when off). */
+  secretMission(): Promise<SecretMissionBoard>;
+  /** POST /zama/secret-mission/claim: a revealed day's reward, through the quest reward path. */
+  claimSecretMission(day: number): Promise<SecretMissionClaim>;
 
   /** GET /bench: the test bench's cost here and the caller's runs left this hour. */
   benchInfo(): Promise<BenchInfo>;
@@ -474,6 +478,8 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     linkEvm: (body) => json('PUT', '/zama/evm-link', { body }),
     sealedAuctions: (skillId) => get('/zama/auctions', { skillId }),
     registerSealedAuction: (body) => json('POST', '/zama/auctions', { body }),
+    secretMission: () => get('/zama/secret-mission'),
+    claimSecretMission: (day) => json('POST', '/zama/secret-mission/claim', { body: { day } }),
 
     benchInfo: () => get('/bench'),
     startBenchRun: (body) => json('POST', '/bench/runs', { body }),
