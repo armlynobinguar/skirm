@@ -141,6 +141,7 @@ describe('FogPlay', () => {
     renderPlay(api);
 
     expect(await screen.findByTestId('fog-result')).toHaveTextContent('You win!');
+    expect(screen.getByTestId('fog-replay-link')).toHaveAttribute('href', '/fog/7');
     await waitFor(() => expect(screen.getByTestId(`fog-tile-${revealed.finalTiles[1]}`)).toHaveAccessibleName(/rival's scout/));
     expect(screen.getByTestId('fog-tile-13')).toHaveAccessibleName(/the vial was here/);
     expect(screen.getByTestId('fog-tile-5')).toHaveAccessibleName(/rival's flood switch/);
