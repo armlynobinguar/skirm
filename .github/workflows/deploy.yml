@@ -86,5 +86,8 @@ jobs:
           SEPOLIA_RPC_URL: ${{ vars.SEPOLIA_RPC_URL }}
           ZAMA_RELAYER_URL: ${{ vars.ZAMA_RELAYER_URL }}
           ZAMA_LADDER_MATCHMAKING: ${{ vars.ZAMA_LADDER_MATCHMAKING }}
+          # Gas sponsorship (docs/gas-sponsorship.md, not live): the deployed SkirmSponsoredDelegate.
+          # The sponsor key is the <env>-zama-sponsor-key secret in Secret Manager.
+          ZAMA_SPONSOR_DELEGATE_ADDRESS: ${{ vars.ZAMA_SPONSOR_DELEGATE_ADDRESS }}
           # Pushes deploy only the pieces whose inputs changed (scripts/deploy-gcp.sh, "Only what changed").
           SERVICES: ${{ inputs.services || 'auto' }}

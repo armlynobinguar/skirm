@@ -240,8 +240,10 @@ The confidential features run on the FHEVM contracts in `packages/fhevm` (addres
 | PUT | `/zama/evm-link` | `{ address, signature }` | links it; `signature` is a `personal_sign` of `evmLinkMessage` from that address. Works whether or not `ZAMA_ENABLED` is on |
 | GET | `/zama/auctions` | `?skillId=` | public. The sealed-bid auctions registered for skills, open first |
 | POST | `/zama/auctions` | `{ skillId, version, auctionId }` | registers the caller's on-chain `SkillAuction` auction for that version; the worker grants the version to the buyer whose linked EVM address won once the chain finalizes the sale |
+| GET | `/zama/sponsor` | | gas sponsorship for the caller's linked address: `{ enabled: false }` while off; else `{ enabled, linked, delegate, chainId, delegated, remaining, limits, allow }` |
+| POST | `/zama/sponsor/relay` | `{ target, data, deadline, signature, authorization? }` | `202 { txHash, contract, fn }`: skirm sends the caller's signed call through its EIP-7702 delegate and pays the gas. `404 sponsor_disabled`, `422 evm_link_required` and the guard codes (`target_not_allowed`, `function_not_allowed`, `operator_not_allowed`, `bad_calldata`, `bad_deadline`, `account_not_supported`, `authorization_required`, `bad_authorization`, `bad_signature`, `call_reverts`, `gas_cap`), `429 rate_limited` / `budget_exhausted`, `503 gas_price_too_high` |
 
-The auction routes answer `404 auctions_disabled` unless `ZAMA_ENABLED` is on and `SkillAuction` is deployed.
+The auction routes answer `404 auctions_disabled` unless `ZAMA_ENABLED` is on and `SkillAuction` is deployed. The sponsor routes stay off (not live) until the delegate is deployed and `ZAMA_SPONSOR_KEY` is set: [gas-sponsorship.md](gas-sponsorship.md).
 
 ### Cosmetics and credits
 

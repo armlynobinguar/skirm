@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `SkirmSponsoredDelegate` | **Not deployed yet.** EIP-7702 delegate for gas-sponsored calls: the player's EOA runs it, so skirm's sponsor can pay the gas while the game contracts still see the player as `msg.sender` (input proofs, ACL, operators). Only a call the EOA signed (EIP-712, per-account nonce, deadline) runs. See below and [docs/gas-sponsorship.md](../../docs/gas-sponsorship.md). |
 
 ## Setup
 
@@ -577,6 +578,33 @@ and it stays under the per-transaction limits (20M global HCU, 5M depth).
 senders. Payouts round down, and the remainder stays in the contract for good (see *Rounding remainder*). The close tick is enforced by the
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
+
+## SkirmSponsoredDelegate: gas-sponsored calls (not deployed yet)
+
+A new player's first confidential actions shouldn't need Sepolia ETH. A forwarder (EIP-2771) or a
+plain ERC-4337 smart account would change `msg.sender`, and the deployed contracts bind input
+proofs, ACL and operator approvals to it. With EIP-7702 the player's EOA itself runs this contract.
+The sponsor sends a transaction *to the player's address* calling
+`execute(target, data, deadline, signature)`, and the EOA calls the game contract.
+
+- `execute` runs only if the EOA signed `SponsoredCall(target, data, nonce, deadline)` under the
+  EIP-712 domain (`SkirmSponsoredDelegate`, `1`, chain id, verifyingContract = the EOA).
+- Nonce in ERC-7201 storage (`skirm.sponsored-delegate`), consumed on success. There's also a
+  deadline. No ETH is forwarded, calls to the account itself are refused, and a failing call
+  reverts the whole transaction.
+- `receive()` keeps plain ETH transfers to a delegated EOA working.
+
+The tests (`test/SkirmSponsoredDelegate.ts`) run type-4 transactions on the hardhat network (osaka)
+with the FHEVM mock. A fresh key holding 0 ETH claims the cSKIRM faucet, makes a confidential
+transfer with an input proof made for its own address, and approves an operator, all paid by the
+sponsor. Bad signers, swapped calldata or target, replays, expired deadlines, another chain's
+signature and failing calls are all refused.
+
+Deploy it on its own, never as part of the default list: `DEPLOY_CONTRACTS=SkirmSponsoredDelegate`.
+It takes no constructor arguments and isn't exported to `generated/`. The api's sponsor needs its
+address as `ZAMA_SPONSOR_DELEGATE_ADDRESS` plus a funded `ZAMA_SPONSOR_KEY`. Mainstream injected
+wallets can't sign the 7702 authorization a site asks for, so even deployed it only serves local or
+embedded keys. docs/gas-sponsorship.md has the full picture.
 
 ## Deploy to Sepolia
 

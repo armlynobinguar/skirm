@@ -38,6 +38,8 @@
 # sealed matches, commits benchmark seeds, runs prediction markets, reports to the private ladder) is
 # the <env>-zama-operator-key secret (ZAMA_OPERATOR_PRIVATE_KEY); without it the servers only read
 # the chain. Contract addresses come from packages/fhevm/generated, bundled into every image.
+# Gas sponsorship (docs/gas-sponsorship.md, NOT LIVE): ZAMA_SPONSOR_DELEGATE_ADDRESS passes through when
+# set, and the <env>-zama-sponsor-key secret becomes the api's ZAMA_SPONSOR_KEY (api only).
 # Database (docs/deploy.md, Database): DATABASE_URL is the <env>-database-url secret (the Supabase
 # session pooler with sslmode=require). Passed through when set: DATABASE_POOL_MAX (per process,
 # default 5) and DATABASE_SSL; the optional <env>-database-ssl-ca secret becomes DATABASE_SSL_CA.
@@ -168,7 +170,7 @@ ENV_VARS+="@SKILL_KEK_KMS=projects/$PROJECT/locations/$R/keyRings/skill-vault/cr
 ENV_VARS+="@PUBLIC_API_URL=$API_URL@PUBLIC_WS_URL=$WS_URL@CORS_ORIGINS=$CORS"
 for v in LLM_BASE_URL LLM_MODEL LLM_PLANNER_MODEL LLM_PRICE_INPUT_USD LLM_PRICE_OUTPUT_USD LLM_MODELS \
   BACKING_CONTRACT NEAR_RENTALS_ONCHAIN RELAYER_ACCOUNT_ID RELAYER_FREE_TXS DATABASE_POOL_MAX DATABASE_SSL \
-  ZAMA_ENABLED SEPOLIA_RPC_URL ZAMA_RELAYER_URL ZAMA_LADDER_MATCHMAKING; do
+  ZAMA_ENABLED SEPOLIA_RPC_URL ZAMA_RELAYER_URL ZAMA_LADDER_MATCHMAKING ZAMA_SPONSOR_DELEGATE_ADDRESS; do
   if [ -n "${!v:-}" ]; then
     # '@' is the list delimiter; a value holding one would split into a bogus variable.
     if [[ ${!v} == *@* ]]; then echo "$v must not contain '@'" >&2; exit 1; fi
@@ -200,6 +202,8 @@ fi
 # Only the api reads OPS_TOKEN (GET /ops/stats for the skirm-ops dashboard); without the secret the route is off.
 API_SECRETS=$SECRETS
 if has_secret ops-token; then API_SECRETS+=",OPS_TOKEN=$ENV-ops-token:latest"; fi
+# Gas sponsorship (api only; off unless ZAMA_ENABLED and ZAMA_SPONSOR_DELEGATE_ADDRESS are set too).
+if has_secret zama-sponsor-key; then API_SECRETS+=",ZAMA_SPONSOR_KEY=$ENV-zama-sponsor-key:latest"; fi
 # Gasless relay (api only): the api refuses to start with just one of RELAYER_ACCOUNT_ID and
 # RELAYER_PRIVATE_KEY, so require both or neither here.
 if has_secret relayer-private-key; then
