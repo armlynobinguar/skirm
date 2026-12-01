@@ -15,6 +15,7 @@ import {
   type FogSide,
 } from '@skirm/shared';
 import { liveTile, type FogRevealed, type FogView } from './fog';
+import type { FogTileContents } from './replay';
 
 export interface FogCell {
   tile: number;
@@ -39,6 +40,10 @@ export interface FogCell {
   revealedRivalTrap: boolean;
   revealedVial: boolean;
   revealedRival: boolean;
+  /** Neutral views (spectator, replay): what lies on the tile for both sides. */
+  contents?: FogTileContents;
+  /** Spectator: the tile is hidden under FHE until the game ends. */
+  sealed?: boolean;
 }
 
 export interface BoardInput {
@@ -105,3 +110,34 @@ export function togglePick(picks: readonly number[], tile: number, max = 2): num
 
 export const isTile = (t: number) => Number.isInteger(t) && t >= 0 && t < FOG_TILES;
 
+
+/**
+ * A neutral board (side 0's home at the bottom) for spectators and the replay: no player's private
+ * view, only `contents` (a replay frame, or the public start positions) and, while the game is live,
+ * every other tile sealed under the fog.
+ */
+export function neutralCells(contents: ReadonlyMap<number, FogTileContents>, opts: { sealed: boolean }): FogCell[] {
+  return displayOrder(0).map((tile) => {
+    const { row, col } = fogPosOf(tile);
+    const c = contents.get(tile);
+    return {
+      tile,
+      row,
+      col,
+      mine: false,
+      ghost: false,
+      myTrap: null,
+      move: null,
+      homeMine: row === fogHomeRow(0),
+      homeRival: row === fogHomeRow(1),
+      vialRow: row === FOG_VIAL_ROW,
+      plantable: false,
+      picked: false,
+      revealedRivalTrap: false,
+      revealedVial: false,
+      revealedRival: false,
+      contents: c,
+      sealed: opts.sealed && !c,
+    };
+  });
+}
