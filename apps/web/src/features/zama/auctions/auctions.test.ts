@@ -6,6 +6,8 @@ vi.mock('@/lib/zama/config', () => ({
   zamaConfig: { enabled: true, chainId: 11155111, rpcUrl: '', explorerUrl: '', contracts: { credits: null, match: null, fog: null, auction: null } },
 }));
 
+import { BlockFloor } from '@skirm/shared';
+import { trackTx } from '@/lib/zama/steps';
 import { auctionAddress, auctionPhase, auctionSkillRef, closeAndFinalize, countdown, parseAuction, revealMyBid, roleOf, sealedBidsLabel, type AuctionApi, type ChainAuction } from './auctions';
 
 const H = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as `0x${string}`;
@@ -134,6 +136,63 @@ describe('closeAndFinalize', () => {
     expect(api.calls).toEqual(['close', 'timed out', 'finalize 0xabc 0xdef']);
     expect(api.revealHandles).toHaveBeenCalledTimes(2);
     expect(out.status).toBe('won');
+  });
+});
+
+describe('closeAndFinalize on a lagging RPC (the 10-agent simulation)', () => {
+  const instance = {
+    publicDecrypt: vi.fn(async (handles: string[]) => ({
+      clearValues: Object.fromEntries(handles.map((h, i) => [h, BigInt(i + 1)])),
+      abiEncodedClearValues: '0xabc',
+      decryptionProof: '0xdef',
+    })),
+  } as never;
+  const headerNotFound = () => new Error('header not found');
+  // What ethers throws when the finalize estimate lands on a node that still says Open.
+  const wrongStatusOpen = () =>
+    Object.assign(new Error('execution reverted (unknown custom error)'), { code: 'CALL_EXCEPTION', data: `0x359011cc${'0'.repeat(63)}1` });
+
+  it('reads at the close’s block and retries the finalize estimate that saw Open, instead of failing', async () => {
+    const floor = new BlockFloor();
+    const tags: (number | undefined)[] = [];
+    let lagged = false;
+    const sends = { finalize: 0 };
+    // Sent through the real trackTx, like auctionApi does: the stale estimate never reaches the wallet.
+    const tx = (block: number, failFirst?: () => Error) =>
+      trackTx(async () => {
+        if (block === 101) sends.finalize++;
+        if (failFirst && sends.finalize === 1) throw failFirst();
+        return { hash: `0x${block}`, wait: async () => ({ blockNumber: block }) };
+      }).then(({ receipt }) => (floor.note(receipt), `0x${block}`));
+    let status: ChainAuction['status'] = 'open';
+    const api: AuctionApi = {
+      ...fakeApi([]),
+      floor,
+      get: vi.fn(async (_id: bigint, tag?: number) => {
+        tags.push(tag);
+        // The first read pinned to the close's block hits a node that has not seen it.
+        if (tag === 100 && !lagged) {
+          lagged = true;
+          throw headerNotFound();
+        }
+        return auction({ endTime: 0, status });
+      }),
+      close: vi.fn(async () => {
+        const h = await tx(100);
+        status = 'closing';
+        return h;
+      }),
+      finalize: vi.fn(async () => {
+        const h = await tx(101, wrongStatusOpen);
+        status = 'won';
+        return h;
+      }),
+    };
+    const out = await closeAndFinalize(api, instance, 1n, { sleep: async () => {} });
+    expect(out.status).toBe('won');
+    expect(sends.finalize).toBe(2);
+    expect(tags).toEqual([undefined, 100, 100, 101]);
+    expect(api.revealHandles).toHaveBeenCalledWith(1n, 100);
   });
 });
 

@@ -9,12 +9,13 @@
 // After the end anyone closes it, public-decrypts the two outcome handles (winner index, price) and
 // sends finalize; then every bidder's escrow comes back with refund (the winner gets bid - price).
 import { SkillAuctionAbi } from '@skirm/fhevm/generated';
-import { auctionStatus, evmLinkMessage, retryRead, skillRefPreimage, waitForChain, waitForHandles, withFreshKmsProof, type AuctionStatus, type WaitOptions } from '@skirm/shared';
+import { BlockFloor, auctionStatus, evmLinkMessage, retryRead, skillRefPreimage, withFreshKmsProof, type AuctionStatus, type WaitOptions } from '@skirm/shared';
 import { Contract, ZeroAddress, id as keccakUtf8, type ContractRunner } from 'ethers';
 import { zamaConfig, type HexAddress } from '@/lib/zama/config';
 import { isZeroHandle, publicDecrypt, userDecryptUint, type EncryptedInput, type Hex, type TypedDataSigner } from '@/lib/zama/fhe';
 import { ZamaWalletError } from '@/lib/zama/wallet';
 import { trackTx } from '@/lib/zama/steps';
+import { waitForSetHandles, waitForState } from '@/lib/zama/fresh';
 
 /** Durations the seller can pick (seconds; the contract takes 1 minute to 30 days). */
 export const AUCTION_DURATIONS = [
@@ -62,13 +63,18 @@ export interface ChainAuction {
 
 type Tx = { hash: string; wait: () => Promise<{ logs?: readonly unknown[] } | null> };
 
-/** The SkillAuction calls the Exchange needs (an interface, so tests fake the chain). */
+/**
+ * The SkillAuction calls the Exchange needs (an interface, so tests fake the chain). Reads take an
+ * optional `blockTag` (a receipt's block) so a read right after a transaction reflects it.
+ */
 export interface AuctionApi {
-  get(auctionId: bigint): Promise<ChainAuction>;
+  get(auctionId: bigint, blockTag?: number): Promise<ChainAuction>;
   /** The caller's escrow total handle (zero if it never bid). */
-  bidOf(auctionId: bigint, bidder: string): Promise<Hex>;
-  refunded(auctionId: bigint, bidder: string): Promise<boolean>;
-  revealHandles(auctionId: bigint): Promise<[Hex, Hex]>;
+  bidOf(auctionId: bigint, bidder: string, blockTag?: number): Promise<Hex>;
+  refunded(auctionId: bigint, bidder: string, blockTag?: number): Promise<boolean>;
+  revealHandles(auctionId: bigint, blockTag?: number): Promise<[Hex, Hex]>;
+  /** The block of the latest transaction this api sent (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
   /** Creates the auction; resolves with its id (from the AuctionCreated event). */
   create(skillRef: Hex, endTime: number, reserve: bigint | EncryptedInput): Promise<bigint>;
   bid(auctionId: bigint, amount: EncryptedInput): Promise<string>;
@@ -107,16 +113,20 @@ export function parseAuction(a: {
 /** SkillAuction through ethers: reads on `runner`, writes signed by it (a JsonRpcSigner). */
 export function auctionApi(runner: ContractRunner, address: string = auctionAddress()): AuctionApi {
   const c = new Contract(address, SkillAuctionAbi, runner);
+  const floor = new BlockFloor();
   const send = async (fn: string, ...args: unknown[]) => {
-    const { tx } = await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>);
+    const { tx, receipt } = await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>);
+    floor.note(receipt);
     return tx.hash;
   };
+  const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
   return {
-    get: async (id) => parseAuction(await c.getFunction('getAuction')(id)),
-    bidOf: async (id, bidder) => (await c.getFunction('bidOf')(id, bidder)) as Hex,
-    refunded: async (id, bidder) => (await c.getFunction('refunded')(id, bidder)) as boolean,
-    revealHandles: async (id) => {
-      const h = (await c.getFunction('revealHandles')(id)) as string[];
+    floor,
+    get: async (id, blockTag) => parseAuction(await c.getFunction('getAuction')(id, ...at(blockTag))),
+    bidOf: async (id, bidder, blockTag) => (await c.getFunction('bidOf')(id, bidder, ...at(blockTag))) as Hex,
+    refunded: async (id, bidder, blockTag) => (await c.getFunction('refunded')(id, bidder, ...at(blockTag))) as boolean,
+    revealHandles: async (id, blockTag) => {
+      const h = (await c.getFunction('revealHandles')(id, ...at(blockTag))) as string[];
       return [h[0] as Hex, h[1] as Hex];
     },
     async create(skillRef, endTime, reserve) {
@@ -126,6 +136,7 @@ export function auctionApi(runner: ContractRunner, address: string = auctionAddr
             ? c.getFunction('createAuction')(skillRef, endTime, reserve)
             : c.getFunction('createAuctionSealedReserve')(skillRef, endTime, reserve.handle, reserve.inputProof)) as Promise<Tx>,
       );
+      floor.note(receipt);
       for (const log of receipt?.logs ?? []) {
         try {
           const parsed = c.interface.parseLog(log as { topics: string[]; data: string });
@@ -202,22 +213,24 @@ export async function closeAndFinalize(
   auctionId: bigint,
   wait: WaitOptions = {},
 ): Promise<ChainAuction> {
-  // Reads are retried on an RPC timeout, and right after a transaction they wait until the RPC
-  // shows it: a lagging node can still say Open, or hand back zero handles the relayer won't decrypt.
-  let a = await retryRead(() => api.get(auctionId), wait);
+  // Reads are retried on an RPC timeout, and right after a transaction they are pinned to its block
+  // and wait until the RPC shows it: a lagging node can still say Open, or hand back zero handles the
+  // relayer won't decrypt. The finalize estimate itself is retried on WrongStatus (see trackTx).
+  const get = (blockTag?: number) => api.get(auctionId, blockTag);
+  let a = await retryRead(() => get(), wait);
   if (a.status === 'open') {
     await api.close(auctionId);
-    a = await waitForChain(() => api.get(auctionId), (x) => x.status !== 'open', { what: 'the auction to close', ...wait });
+    a = await waitForState(get, (x) => x.status !== 'open', { what: 'the auction to close', minBlock: api.floor?.block, ...wait });
   }
   if (a.status === 'closing') {
-    const [idx, price] = await waitForHandles(() => api.revealHandles(auctionId), wait);
+    const [idx, price] = await waitForSetHandles((t) => api.revealHandles(auctionId, t), { minBlock: api.floor?.block, ...wait });
     const handles: [Hex, Hex] = [idx!, price!];
     // A rejected KMS proof (KMSInvalidSigner) is fetched again and resent.
     await withFreshKmsProof(
       () => publicDecrypt(instance, handles),
       (res) => api.finalize(auctionId, res.abiEncodedClearValues, res.decryptionProof),
     );
-    a = await waitForChain(() => api.get(auctionId), (x) => x.status !== 'closing', { what: 'the auction result', ...wait });
+    a = await waitForState(get, (x) => x.status !== 'closing', { what: 'the auction result', minBlock: api.floor?.block, ...wait });
   }
   return a;
 }
