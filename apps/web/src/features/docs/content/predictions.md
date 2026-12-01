@@ -31,7 +31,7 @@ Once the match ends, the market is resolved.
 
 In the debrief, press **Claim 🔒**. A winner gets `stake + stake × losing total ÷ winning total`, minus the fee on the winnings. A loser gets an encrypted 0. Both look the same on chain, so others only learn that you claimed. Only you can decrypt your payout.
 
-The division is done on encrypted values, and FHE only does whole-number division, so each winner's winnings are rounded down to the nearest base unit (0.000001 cSKIRM). The winners' shares can therefore add up to a hair less than the losing total. That remainder, less than one base unit per winner (0.000001 cSKIRM per market in our Sepolia simulations), stays in the `MatchPredictions` contract. The contract has no sweep function, so nobody can withdraw it, the operator and the owner included. A refunded (void) market has no remainder.
+The division is done on encrypted values, and FHE only does whole-number division, so each winner's winnings are rounded down to the nearest base unit (0.000001 cSKIRM). The winners' shares can therefore add up to a hair less than the losing total. That remainder, less than one base unit per winner, stays in the `MatchPredictions` contract. The contract has no sweep function, so nobody can withdraw it, the operator and the owner included. A refunded (void) market has no remainder.
 
 ## What stays hidden
 

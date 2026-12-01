@@ -539,8 +539,7 @@ Rounding is down, so the payouts never exceed the pool.
 **Rounding remainder.** Each winner's `winnings = stake × losing / winning` is an integer division
 under FHE, rounded down, so the winners' winnings can add up to slightly less than the losing total.
 The difference stays in the contract: less than 1 base unit per winning predictor, so at most
-(winners − 1) base units per market. In our Sepolia simulations it was 0.000001 cSKIRM (1 base unit)
-per market. The fee doesn't add to it: it is cut from each winner's rounded winnings and sent to the
+(winners − 1) base units per market. The fee doesn't add to it: it is cut from each winner's rounded winnings and sent to the
 treasury. `MatchPredictions` has no sweep or withdraw function, so the remainder can't be taken out
 by anyone, the owner included; it is locked for good. A void market has no remainder (every stake is
 refunded in full). `test/MatchPredictions.ts` ("rounding remainder") pins it: stakes of 10 and 20
