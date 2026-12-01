@@ -4,7 +4,9 @@
 // builds them), so the screen can be tested against a fake chain.
 import { FOG_MAX_ROUNDS, type FogCheck, type FogOutcome, type FogSense, type FogSide } from '@skirm/shared';
 import { Button } from '@skirm/ui';
+import Link from 'next/link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { routes } from '@/lib/routes';
 import { useSfx } from '@/lib/sfx';
 import { encryptU8s, type TypedDataSigner } from '@/lib/zama/fhe';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
@@ -394,6 +396,11 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
                 New game
               </Button>
             </div>
+            {revealedOnChain ? (
+              <Link href={routes.fogWatch(String(gameId))} className={s.linkish} data-testid="fog-replay-link">
+                Step through the verified replay, round by round
+              </Link>
+            ) : null}
             {checks ? (
               <ul className={s.checks} data-testid="fog-checks">
                 {checks.map((c) => (
@@ -411,6 +418,11 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
             <p className={s.lead} data-testid="fog-status">
               {status}
             </p>
+            {side === null ? (
+              <Link href={routes.fogWatch(String(gameId))} className={s.linkish} data-testid="fog-watch-link">
+                Open the spectator view
+              </Link>
+            ) : null}
             {timedOut && side !== null ? (
               myMoved || !rivalMoved ? (
                 <Button size="sm" variant="primary" loading={busy === 'timeout'} onClick={() => void act('timeout', () => api.claimTimeout(gameId))} data-testid="fog-claim">
