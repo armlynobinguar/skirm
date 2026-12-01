@@ -145,6 +145,15 @@ export function peekDecryptSession(): DecryptSession | null {
   return current;
 }
 
+/**
+ * Render-safe read for useSyncExternalStore: never writes or notifies (an expired session reads as
+ * null here; the next peek or a Lock clears it for real).
+ */
+export function decryptSessionSnapshot(): DecryptSession | null {
+  load();
+  return current && sessionIsFresh(current) ? current : null;
+}
+
 /** Signs one EIP-712 request for every skirm contract (plus `extra`) and stores it as the session. */
 export async function openDecryptSession(
   instance: SessionInstance,
