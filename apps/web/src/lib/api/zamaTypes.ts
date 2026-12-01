@@ -28,3 +28,38 @@ export interface SealedAuctionList {
   contract: string;
   auctions: SealedAuctionCard[];
 }
+
+/**
+ * GET /zama/sponsor: gas sponsorship (EIP-7702) for the caller's linked address. `enabled: false`
+ * while the server has no sponsor (the delegate is not deployed yet; docs/gas-sponsorship.md).
+ */
+export type SponsorStatus =
+  | { enabled: false }
+  | { enabled: true; linked: false; delegate: string }
+  | {
+      enabled: true;
+      linked: true;
+      delegate: string;
+      chainId: number;
+      /** The address already runs the skirm delegate: no authorization needed, only the call signature. */
+      delegated: boolean;
+      /** Sponsored transactions left today. */
+      remaining: number;
+      limits: { perDay: number; maxGas: string };
+      allow: { contract: string; address: string; functions: string[] }[];
+    };
+
+/** POST /zama/sponsor/relay body: one call the player signed, plus the 7702 authorization on first use. */
+export interface SponsorRelayRequest {
+  target: string;
+  data: string;
+  deadline: number;
+  signature: string;
+  authorization?: { address: string; chainId: string; nonce: string; r: string; s: string; yParity: 0 | 1 };
+}
+
+export interface SponsorRelayResponse {
+  txHash: string;
+  contract: string;
+  fn: string;
+}

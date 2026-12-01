@@ -8,7 +8,7 @@ import { authHeaders } from '../auth/credentials';
 import type { MatchDecisions } from './decisions';
 import type { PublicMatchLog } from './matchLogTypes';
 import { ApiError, errorFromBody } from './errors';
-import type { EvmLink, SealedAuctionCard, SealedAuctionList } from './zamaTypes';
+import type { EvmLink, SealedAuctionCard, SealedAuctionList, SponsorRelayRequest, SponsorRelayResponse, SponsorStatus } from './zamaTypes';
 import type { Campaign, CampaignStart } from './campaignTypes';
 import type {
   BackingConfig,
@@ -180,6 +180,10 @@ export interface ApiClient {
   sealedAuctions(skillId?: string): Promise<SealedAuctionList>;
   /** POST /zama/auctions: registers the caller's on-chain SkillAuction auction of a version it holds. */
   registerSealedAuction(body: { skillId: string; version: number; auctionId: string }): Promise<SealedAuctionCard>;
+  /** GET /zama/sponsor: whether skirm pays the gas for the caller's next calls (EIP-7702; off until deployed). */
+  sponsorStatus(): Promise<SponsorStatus>;
+  /** POST /zama/sponsor/relay: 202 with the sponsor's tx hash; 429 `rate_limited`, 422 for refused calls. */
+  sponsorRelay(body: SponsorRelayRequest): Promise<SponsorRelayResponse>;
 
   /** GET /bench: the test bench's cost here and the caller's runs left this hour. */
   benchInfo(): Promise<BenchInfo>;
@@ -474,6 +478,8 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     linkEvm: (body) => json('PUT', '/zama/evm-link', { body }),
     sealedAuctions: (skillId) => get('/zama/auctions', { skillId }),
     registerSealedAuction: (body) => json('POST', '/zama/auctions', { body }),
+    sponsorStatus: () => get('/zama/sponsor'),
+    sponsorRelay: (body) => json('POST', '/zama/sponsor/relay', { body }),
 
     benchInfo: () => get('/bench'),
     startBenchRun: (body) => json('POST', '/bench/runs', { body }),
