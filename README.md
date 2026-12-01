@@ -51,6 +51,7 @@ Everything below runs on the live site, **[playskirm.xyz](https://playskirm.xyz)
 7. **Debrief.** **Stakes · Sepolia** links the settlement transaction, **Payout: 🔒 Reveal** decrypts only your own, predictors press **Claim 🔒**, and **Verify this round** checks the match against the chain.
 8. **Exchange.** Bid on a **Sealed auction 🔒** listing, or start one from a skill you hold.
 9. **[/fog](https://playskirm.xyz/fog).** Play a Fog Skirm game against a second wallet.
+10. **My rank.** On **Leaderboards**, **Join the ladder** from your wallet, then **Rating 🔒 · Reveal** user-decrypts your exact rating (nobody else, skirm included, can) and **Reveal my tier now** publishes a pending tier with its KMS proof.
 
 ## Zama contracts on Sepolia
 
