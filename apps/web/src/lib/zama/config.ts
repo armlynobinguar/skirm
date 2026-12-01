@@ -24,8 +24,18 @@ export interface ZamaConfig {
     benchmarks?: HexAddress | null;
     /** MatchPredictions: confidential spectator predictions on live matches. */
     predictions?: HexAddress | null;
+    /** PrivateLadder: each player's encrypted rating. */
+    ladder?: HexAddress | null;
   };
+  /**
+   * The Zama ACL on Sepolia. A holder shares one value with one address by calling its
+   * `allow(handle, viewer)` from their own wallet (selective disclosure).
+   */
+  acl?: HexAddress;
 }
+
+/** The Sepolia ACL in @fhevm/solidity's ZamaConfig.sol (also the relayer SDK's SepoliaConfig). */
+export const SEPOLIA_ACL: HexAddress = '0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D';
 
 const flag = (v: string | undefined) => v === '1' || v === 'true';
 
@@ -48,5 +58,7 @@ export const zamaConfig: ZamaConfig = {
     auction: parseAddress(process.env.NEXT_PUBLIC_ZAMA_AUCTION_ADDRESS) ?? sepolia.contracts.SkillAuction,
     benchmarks: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BENCHMARK_ADDRESS) ?? sepolia.contracts.BenchmarkSeeds,
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
+    ladder: parseAddress(process.env.NEXT_PUBLIC_ZAMA_LADDER_ADDRESS) ?? sepolia.contracts.PrivateLadder,
   },
+  acl: parseAddress(process.env.NEXT_PUBLIC_ZAMA_ACL_ADDRESS) ?? SEPOLIA_ACL,
 };
