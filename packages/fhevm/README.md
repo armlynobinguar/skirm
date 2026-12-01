@@ -569,6 +569,15 @@ senders. Payouts round down, and the dust stays in the contract. The close tick 
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## End-to-end simulation on Sepolia
+
+[`scripts/sim`](scripts/sim/README.md) drives 10 or 20 fresh agent wallets through every flow of
+all seven deployed contracts, then checks the results: an off-chain replay of every Fog game, cSKIRM
+conservation, second-price auction outcomes, prediction totals, ladder reports and cohort isolation.
+Run 5 (20 agents) sent 468 contract transactions with 0 failures. It spends real Sepolia ETH, so it
+is not part of `npm test`: `npm run sim:setup`, `sim:run` (or `sim:run20`), `sim:verify`,
+`sim:summary`, `sim:sweep`.
+
 ## Deploy to Sepolia
 
 ```bash
