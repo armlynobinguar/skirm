@@ -6,7 +6,8 @@
 // for the registry, and the frames are kept a while for replay. Practice skips matchmaking: the
 // player meets the greedy bot (SYSTEM_ACCOUNT_ID) at once, casual, with no Elo and no registry job.
 // Draft mode is a casual search with `draft`: it pairs only with draft searches, and its match bans
-// skills between accept and lock-in (V2Match.ban).
+// skills between accept and lock-in (V2Match.ban), in turns or, sealed on SealedDraft, all at once
+// (V2Match.sealDraft).
 //
 // Players are served only by the instance running their match (their sockets are routed to it).
 // Watchers can be anywhere: the running instance publishes every watch-view message on
@@ -64,6 +65,7 @@ import {
   type ExternalTurnStore,
   type MatchSettler,
   type PredictionOperator,
+  type SealedDraftReader,
   type SealedMatchReader,
   type V2CrewEntry,
   type V2EndReason,
@@ -162,6 +164,8 @@ export interface V2HubDeps {
   models?: readonly ModelChoice[];
   /** Sealed loadouts (ZAMA_ENABLED): reads SkirmMatch on Sepolia. Absent: v2_seal and sealed locks are refused. */
   sealed?: SealedMatchReader | null;
+  /** Sealed draft (ZAMA_ENABLED, SealedDraft deployed): reads it on Sepolia. Absent: v2_draft_seal is refused. */
+  sealedDraft?: SealedDraftReader | null;
   /** Sealed matches settle on chain once they end (operator key set). Absent: they are not settled. */
   settler?: MatchSettler | null;
   /** Spectator prediction markets (ZAMA_ENABLED, operator key set): opened on every PvP match. Absent: none. */
@@ -190,6 +194,7 @@ export class V2HubError extends Error {
       | 'insufficient_credits'
       | 'zama_off'
       | 'not_sealing'
+      | 'not_in_draft'
       | SealedMatchError['code']
       | V2BanError
       | V2CommandError
@@ -510,6 +515,26 @@ export class V2Hub {
     const { match, team } = this.mine(accountId, matchId);
     const r = match.ban(team, skillId);
     if (!r.ok) throw new V2HubError(r.code, r.message);
+  }
+
+  /**
+   * Sealed draft: the player picks its bans on SealedDraft from EVM `address`; the draft turns
+   * simultaneous for both crews (V2Match.sealDraft). Draft mode only, before the first ban lands.
+   */
+  draftSeal(accountId: string, matchId: string, address: string): void {
+    if (!this.deps.sealedDraft) throw new V2HubError('zama_off', 'the sealed draft is not enabled on this server');
+    const { match, team } = this.mine(accountId, matchId);
+    if (!match.setup.draft) throw new V2HubError('not_in_draft', 'this match has no draft');
+    if (!match.sealDraft(team, address)) throw new V2HubError('not_in_draft', 'too late to seal the draft: a ban has already landed');
+    this.deps.log.info(`v2 match ${matchId} ${team}: sealing its draft bans on chain`);
+  }
+
+  /** Sealed draft: the player's tab finalized the reveal on chain; read the picks now. */
+  async draftRevealed(accountId: string, matchId: string): Promise<void> {
+    if (!this.deps.sealedDraft) throw new V2HubError('zama_off', 'the sealed draft is not enabled on this server');
+    const { match, team } = this.mine(accountId, matchId);
+    if (!match.draftSealedBy(team)) throw new V2HubError('not_sealing', 'send v2_draft_seal first');
+    if (!(await match.readSealedDraft())) throw new V2HubError('not_revealed', 'the sealed draft is not revealed on chain yet');
   }
 
   /**
@@ -941,6 +966,7 @@ export class V2Hub {
       },
       finish: (end) => this.finish(end, match),
       heartbeat: () => repos.v2Matches.heartbeat(setup.matchId, new Date(this.deps.scheduler.now())),
+      ...(this.deps.sealedDraft && setup.draft ? { sealedDraft: this.deps.sealedDraft } : {}),
       log,
     });
     return match;

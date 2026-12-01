@@ -13,12 +13,14 @@ import {
   createLadderOperator,
   createMatchSettler,
   createPredictionOperator,
+  createSealedDraftReader,
   createSealedMatchReader,
   createVault,
   enqueueRegistry,
   installCrashReporting,
   loadConfig,
   reportError,
+  sealedDraftConfig,
   zamaServerConfig,
 } from '@skirm/server';
 import { RealtimeModule } from './app.module';
@@ -79,6 +81,9 @@ async function bootstrap(): Promise<void> {
     externalTurns: new RedisExternalTurnStore(redis),
     // Sealed loadouts on Sepolia (ZAMA_ENABLED, SEPOLIA_RPC_URL, ZAMA_MATCH_ADDRESS): null when off.
     sealedMatches: createSealedMatchReader(zamaServerConfig(process.env)),
+    // Sealed draft on Sepolia (ZAMA_ENABLED, SEPOLIA_RPC_URL, ZAMA_DRAFT_ADDRESS; SealedDraft is not
+    // deployed yet, so null until it is or the address is set).
+    sealedDrafts: createSealedDraftReader(sealedDraftConfig(process.env)),
     // Sealed results settle on chain from the operator key (ZAMA_OPERATOR_PRIVATE_KEY): null when off
     // or when no key is set (that case logs a warning, never the key).
     matchSettler: createMatchSettler(process.env, log),
