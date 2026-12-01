@@ -5,3 +5,5 @@ fhevmTemp/
 coverage/
 deployments/localhost.json
 deployments/hardhat.json
+# Simulation runs (scripts/sim): agent wallets with private keys, state, activity logs
+sim-runs/
