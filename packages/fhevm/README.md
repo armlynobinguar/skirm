@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `SealedTournament` (**not deployed yet**) | Provably fair tournament brackets: the bracket order comes from an FHE-random seed drawn after registration closes and opened with a KMS proof; the cSKIRM entry fees are escrowed by confidential transfer and the champion and runner-up are paid by confidential transfer (amounts encrypted to each). See below. |
 
 ## Setup
 
@@ -578,6 +579,85 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## SealedTournament: FHE-random brackets, cSKIRM entry and prizes (not deployed yet)
+
+**Fairness goal.** Nobody, neither a player nor skirm, can choose who meets whom. Off chain, skirm
+seeded brackets by Elo, which is fair but predictable and fully in the server's hands; a server that
+wanted to could put two friends on opposite sides or a favourite against the weakest field. Here
+the bracket is a shuffle driven by a seed the FHEVM coprocessor draws after the last seat is taken,
+so the field is fixed before anyone (the server included) can know the seed, and anyone can recompute
+the bracket from the revealed seed.
+
+**Flow.**
+
+| Call | Who | What |
+| --- | --- | --- |
+| `createTournament(id, size, entryFee, regClosesAt)` | operator (the api) | `id = keccak256(utf8(tournamentId))`. Size 4, 8 or 16. `entryFee` in cSKIRM base units (public: it is the posted price of a seat; 0 for free). Registration window up to 30 days. |
+| `register(id)` | each player, from their wallet | After `cSKIRM.setOperator(SealedTournament, until)`, pulls the fee with `confidentialTransferFrom` (a trivially encrypted amount). ERC-7984 moves 0 on a short balance, so the contract keeps what actually arrived, adds it to the encrypted pool and sets bit `seat` of an encrypted paid mask when it equals the fee. One seat per address (`AlreadyRegistered`). |
+| `closeRegistration(id)` | anyone, once full | Draws the seed (`FHE.randEuint64()`, ACL: this contract only) and makes it and the paid mask publicly decryptable (`SeedDrawn`). |
+| `finalizeSeed(id, clear, proof)` | anyone | `FHE.checkSignatures` over `seedHandles(id)`, then stores the seed and who paid, and builds the bracket on chain (`SeedRevealed(id, seed, bracket)`). |
+| `recordResult(id, round, slot, winner)` | operator | The winner must be one of the match's players (`matchPlayers`); an unpaid player cannot beat a paid one (`UnpaidCannotWin`). The final ends it and pays the prizes. |
+| `cancel(id)` / `refund(id, entrant)` | operator; anyone when registration ran out unfilled or 30 days after the draw / anyone | Cancelled tournaments give each entrant back what arrived from them, by confidential transfer, once. |
+
+**The bracket from the seed.** `shuffle(seed, n)` is a Fisher-Yates shuffle of the registration
+order driven by splitmix64: for `i` from `n-1` down to 1, swap `i` with `next() mod (i+1)`. Position
+`p` of the result is bracket position `p`; positions `2k` and `2k+1` meet in first-round match `k`,
+and the winners of matches `2k` and `2k+1` meet next (the even feeder hosts). splitmix64 is a few
+64-bit multiplies and shifts, so Solidity's `unchecked` uint64 arithmetic and the BigInt code in
+`packages/shared/src/sealed-tournament.ts` (`sealedBracketOrder`) agree bit for bit; the tests
+compare them on edge seeds for every size. The modulo bias is below 2^-59 for 16 entrants.
+
+**Why not weight by PrivateLadder tier.** A tier-weighted draw would need the tiers inside the
+shuffle (public anyway) and a rule for how strongly to weight them, which is a balance choice the
+contract would freeze. A pure shuffle has no knobs: the seed alone decides it, which is the property
+players can check.
+
+**Why a paid mask, not a flag per seat.** FHE handles are derived from the operation and its
+inputs. Two entrants whose transfer both moved 0 get the very same "paid" handle, and a public
+decryption batch cannot hold one handle twice. One 16-bit mask (`or(mask, shl(asEuint16(ok), seat))`)
+is unique per tournament and opens with the seed under one proof.
+
+**Prizes.** When the final is recorded, the pool pays `WINNER_BPS` (70%) to the champion and the
+rest to the runner-up, both computed under FHE and sent by `confidentialTransfer`; each prize handle
+(`entryOf(...).prize`) decrypts only for its recipient. A runner-up whose entry never arrived gets
+nothing and the champion takes the pool. Since a paid player always beats an unpaid one, the
+champion has paid whenever anyone has. `sealedPrizeSplit` in packages/shared is the same split.
+
+**What is public, what is not.**
+
+| Value | Who can read it |
+| --- | --- |
+| Entry fee, entrants, seed (after the reveal), bracket, results | Everyone |
+| Whether each entrant paid in full | Everyone, from the reveal on (the fee is public, so this is what makes a seat real) |
+| What arrived from an entrant | That entrant (and the contract) |
+| The pool | The contract only (it equals fee × paid seats, so its size can be worked out) |
+| Each prize | Its recipient (and the contract) |
+| The seed before the reveal | Nobody: not the operator, not the players |
+
+**Off chain.** A tournament made with "Sealed seeding" (`POST /tournaments` with `sealed: true` and
+`entryFee`) is created on chain by the api's operator. Players register from their wallet and then
+join; the api checks the seat on chain. When the field is full the api draws and reveals the seed
+(`closeRegistration`, relayer `publicDecrypt`, `finalizeSeed`), builds the first round from the
+on-chain bracket and records each decided match back on chain through the operator queue
+(`packages/server/src/zama/sealed-tournament.ts`). An unpaid entrant's match against a paid one is
+decided at once for the paid side.
+
+**Gas and HCU** (FHEVM mock, `npx hardhat test test/SealedTournament.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `createTournament` | 176,549 | 64 | 32 |
+| `register` (transfer, eq, mask, pool) | 628,102 | 894,096 | 369,032 |
+| `closeRegistration` (draws the seed) | 166,434 | 24,000 | 24,000 |
+| `finalizeSeed` (KMS proof, 4-seat bracket) | 399,698 | 0 | 0 |
+| `recordResult` | 63,145 | 0 | 0 |
+| `recordResult` (final: split and two transfers) | 838,729 | 2,414,064 | 1,666,000 |
+
+**Known limits.** The operator is trusted to post the true winners (each one is a match with a
+public log, as for SkirmMatch); the contract makes sure the results follow the seeded bracket. If
+the operator never records the final, anyone can cancel 30 days after the draw and every entrant is
+refunded.
+
 ## Deploy to Sepolia
 
 ```bash
@@ -619,7 +699,13 @@ none: every market then takes the operator's result), `PREDICTIONS_OPERATOR` (de
 `ZAMA_OPERATOR_PRIVATE_KEY`), `TREASURY` and `PREDICTIONS_FEE_BPS` (fee on the winnings, at most
 1000; default `FEE_BPS`, else 0). Deploy it after SkirmMatch so it reads the right one. Realtime uses
 it with `ZAMA_ENABLED=1` and the key set; `ZAMA_PREDICTIONS_ADDRESS` /
-`NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS` override the address. To verify:
+`NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS` override the address.
+
+SealedTournament (**not deployed yet**: `DEPLOY_CONTRACTS=SealedTournament`) takes
+`(credits, operator)`: the same `CREDITS_ADDRESS` and `TOURNAMENT_OPERATOR` (default
+`MATCH_OPERATOR`, else the deployer; the api signs with that account's key as
+`ZAMA_OPERATOR_PRIVATE_KEY`). The api uses it with `ZAMA_ENABLED=1` and the key set;
+`ZAMA_TOURNAMENT_ADDRESS` / `NEXT_PUBLIC_ZAMA_TOURNAMENT_ADDRESS` override the address. To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -628,6 +714,7 @@ npx hardhat verify --network sepolia <fogAddress>
 npx hardhat verify --network sepolia <auctionAddress> <creditsAddress> <treasury> <feeBps>
 npx hardhat verify --network sepolia <benchmarkSeedsAddress> <operator> <revealWindow>
 npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matchAddress> <operator> <treasury> <feeBps>
+npx hardhat verify --network sepolia <tournamentAddress> <creditsAddress> <operator>
 ```
 
 ## Address + ABI export
