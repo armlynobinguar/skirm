@@ -41,7 +41,9 @@ export function useHideOnLock(hide: () => void): void {
   const open = useDecryptSession() !== null;
   const was = useRef(open);
   const latest = useRef(hide);
-  latest.current = hide;
+  useEffect(() => {
+    latest.current = hide;
+  });
   useEffect(() => {
     if (was.current && !open) latest.current();
     was.current = open;
