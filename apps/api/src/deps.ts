@@ -14,6 +14,7 @@ import type {
   BackingTxReader,
   BadgeMinter,
   BenchmarkJobData,
+  ZamaHealthMonitor,
   CosmeticsChain,
   DepositVerifier,
   ExternalTurnStore,
@@ -118,6 +119,8 @@ export interface ApiDeps {
    * registers. Absent: the /zama/auctions routes answer 404 (the EVM address link still works).
    */
   auctions?: AuctionReader;
+  /** Zama network health for GET /zama/health (ZAMA_ENABLED). Absent: the route answers 404. */
+  zamaHealth?: Pick<ZamaHealthMonitor, 'report'>;
   /** Benchmarks queued at mint and buyers' trials (the worker plays them). */
   benchmarkQueue: BenchmarkQueue;
   /** Daily model spend for GET /ops/stats (absent: the route reports it as unavailable). */

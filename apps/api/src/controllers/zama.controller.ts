@@ -7,7 +7,11 @@
 //   PUT  /zama/evm-link    { address, signature } links it (personal_sign of evmLinkMessage)
 //   GET  /zama/auctions    ?skillId=             registered auctions (public; open first)
 //   POST /zama/auctions    { skillId, version, auctionId }  registers the caller's on-chain auction
+//   GET  /zama/health                            ZamaServerHealth (public; cached 30 s)
 //
+// /zama/health is the server's view of the Zama network (the Sepolia RPC, the relayer, the KMS key
+// material and the operator account: ok or low, never the key) for the web's status chip. It answers
+// 404 `zama_disabled` unless ZAMA_ENABLED is on (deps.zamaHealth).
 // Auction routes answer 404 `auctions_disabled` unless ZAMA_ENABLED is on and SkillAuction is
 // deployed (deps.auctions). The EVM link works either way.
 import { Body, Controller, Get, HttpCode, Inject, Post, Put, Query } from '@nestjs/common';
@@ -39,6 +43,13 @@ export class ZamaController {
   private reader(): AuctionReader {
     if (!this.deps.auctions) throw disabled();
     return this.deps.auctions;
+  }
+
+  @Get('health')
+  @Public()
+  async health() {
+    if (!this.deps.zamaHealth) throw new ApiError(404, 'zama_disabled', 'Zama is not enabled on this server');
+    return this.deps.zamaHealth.report();
   }
 
   @Get('evm-link')
