@@ -47,6 +47,12 @@ export const VISIBILITY = {
     { value: 'The two totals', who: 'Nobody while predictions are open. Then everyone.', state: 'open' },
     { value: 'Which wallets predicted and claimed', who: 'Everyone.', state: 'open' },
   ],
+  polls: [
+    { value: 'Your vote', who: 'Only your wallet, for good. Not the game, not the operator.', state: 'sealed' },
+    { value: 'The running tallies', who: 'Nobody while the vote is open.', state: 'sealed' },
+    { value: 'The totals', who: 'Everyone, once the vote closes, with a proof.', state: 'open' },
+    { value: 'How many voted, and from which wallets', who: 'Everyone.', state: 'open' },
+  ],
   benchmarks: [
     { value: 'The seed', who: 'Only the platform operator until the results are posted, or the reveal window passes. Then everyone.', state: 'open' },
     { value: 'The prompt hash, results hash and score', who: 'Everyone.', state: 'open' },

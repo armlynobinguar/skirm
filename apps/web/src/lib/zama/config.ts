@@ -24,6 +24,8 @@ export interface ZamaConfig {
     benchmarks?: HexAddress | null;
     /** MatchPredictions: confidential spectator predictions on live matches. */
     predictions?: HexAddress | null;
+    /** SealedPolls: sealed community votes (not deployed yet: null until it is). */
+    polls?: HexAddress | null;
   };
 }
 
@@ -48,5 +50,7 @@ export const zamaConfig: ZamaConfig = {
     auction: parseAddress(process.env.NEXT_PUBLIC_ZAMA_AUCTION_ADDRESS) ?? sepolia.contracts.SkillAuction,
     benchmarks: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BENCHMARK_ADDRESS) ?? sepolia.contracts.BenchmarkSeeds,
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
+    // `?? null`: a generated module from before SealedPolls has no entry for it.
+    polls: parseAddress(process.env.NEXT_PUBLIC_ZAMA_POLLS_ADDRESS) ?? sepolia.contracts.SealedPolls ?? null,
   },
 };
