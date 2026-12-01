@@ -182,15 +182,17 @@ Repository variables (Settings → Secrets and variables → Actions → Variabl
 
 ### Zama Protocol (Sepolia)
 
-The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer) and `ZAMA_LADDER_MATCHMAKING`.
+The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, season prizes) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer) and `ZAMA_LADDER_MATCHMAKING`.
 
-The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets and reports to the private ladder. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
+The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets, reports to the private ladder and pays the season prizes. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
 
 ```bash
 printf %s "$OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-operator-key --data-file=-
 gh variable set ZAMA_ENABLED --body 1
 gh workflow run deploy.yml -f services=all
 ```
+
+Season prizes in cSKIRM need `SeasonPrizes`, which is not deployed yet: deploy it with `DEPLOY_CONTRACTS=SeasonPrizes npm run deploy:sepolia -w @skirm/fhevm` (optional `PRIZES_OPERATOR`, default `MATCH_OPERATOR`, and `SEASON_PRIZE_SPLITS`, default the season split) and commit `deployments/sepolia.json` and `generated/index.ts`. The worker then pays each locked season with the same `<env>-zama-operator-key` secret and the Leaderboards show the prize card; no new repository variable or secret is needed. Until then both stay off.
 
 After changing a variable or a secret, run the deploy workflow by hand with `services=all`: the default `services=auto` redeploys only the pieces whose files changed, so a new value would wait for the next commit that touches each service (the web image built for a commit is reused, so a new `SAMPLE_MATCH_ID` lands with the next commit deployed with `services=web` or `all`).
 
