@@ -47,6 +47,12 @@ export const VISIBILITY = {
     { value: 'The two totals', who: 'Nobody while predictions are open. Then everyone.', state: 'open' },
     { value: 'Which wallets predicted and claimed', who: 'Everyone.', state: 'open' },
   ],
+  royalties: [
+    { value: 'What your skills earned', who: 'Only your wallet. Not the players who won with them, not the game server.', state: 'sealed' },
+    { value: 'What you claimed', who: 'Only your wallet.', state: 'sealed' },
+    { value: 'The royalty pool', who: 'Nobody, not even the platform owner.', state: 'sealed' },
+    { value: 'That your skill earned after a win, and that you claimed', who: 'Everyone (each is a transaction).', state: 'open' },
+  ],
   benchmarks: [
     { value: 'The seed', who: 'Only the platform operator until the results are posted, or the reveal window passes. Then everyone.', state: 'open' },
     { value: 'The prompt hash, results hash and score', who: 'Everyone.', state: 'open' },

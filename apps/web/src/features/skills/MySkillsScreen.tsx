@@ -3,6 +3,7 @@
 // Tabs "Written by me" (GET /skills?tab=written: latest version of each skill I wrote) and "Owned"
 // (?tab=owned: versions I hold). Rows carry public fields + status only.
 // NEAR off (config.near.enabled false, the default): no royalties column (royalties are paid in NEAR).
+// With NEXT_PUBLIC_ZAMA_ENABLED the "Written by me" tab shows the confidential cSKIRM royalties card.
 import { Icon, Tabs, TagChip, UnlockChip } from '@skirm/ui';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -20,6 +21,7 @@ import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
+import { ZamaRoyaltiesSlot } from '@/features/zama/royalties/ZamaRoyaltiesSlot';
 import { bpsPct, near, shortDate } from './lib';
 import { StatusBadge } from './parts';
 import s from './skills.module.css';
@@ -95,6 +97,9 @@ function MySkills() {
           {(rows) => <SkillTable rows={rows} tab={tab} />}
         </QueryView>
       </div>
+
+      {/* Confidential royalties in cSKIRM (Zama) for what the writer's skills earn in ranked wins. */}
+      {tab === 'written' ? <ZamaRoyaltiesSlot /> : null}
 
       {tab === 'written' ? <SkillTemplates /> : null}
 
