@@ -6,11 +6,12 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,SkillRoyalties; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
- * spectator predictions, or `PrivateLadder` to add the encrypted rating ladder), CREDITS_OWNER (defaults to the
+ * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, or `SkillRoyalties` to add
+ * confidential skill royalties), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
  *
@@ -38,6 +39,13 @@
  * LADDER_OPERATOR (reports off-chain ranked matches and asks isCloseMatch; default MATCH_OPERATOR,
  * else the deployer) and LADDER_MATCH_WINDOW (the rating gap isCloseMatch calls close, 25..1000;
  * default 200).
+ *
+ * SkillRoyalties (not deployed yet) pays writers in cSKIRM, so it takes the same cSKIRM address,
+ * ROYALTY_OPERATOR (records accruals after ranked wins; default MATCH_OPERATOR, else the deployer;
+ * realtime signs with that account's key as ZAMA_OPERATOR_PRIVATE_KEY) and ROYALTY_RATES (public
+ * per-win base rates by tier, "ranked,sealed" in base units; default 1000000,2000000). The owner can
+ * seal the rates later with setSealedRates. To fund the pool from Exchange sales, point SkillAuction's
+ * treasury at it: SkillAuction.setFee(<royalties>, <bps>).
  */
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { ethers, network } from "hardhat";
@@ -115,6 +123,16 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
         envAddress("LADDER_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address)),
         window,
       ];
+    }
+    case "SkillRoyalties": {
+      const credits = envAddress("CREDITS_ADDRESS", contracts.ConfidentialSkirmCredits?.address ?? "");
+      if (!credits) throw new Error("SkillRoyalties needs cSKIRM: deploy ConfidentialSkirmCredits first or set CREDITS_ADDRESS");
+      const raw = process.env.ROYALTY_RATES?.trim() || "1000000,2000000";
+      const rates = raw.split(",").map((v) => v.trim());
+      if (rates.length !== 2 || !rates.every((v) => /^\d{1,19}$/.test(v) && BigInt(v) < 1n << 64n)) {
+        throw new Error(`ROYALTY_RATES: "${raw}" is not two uint64 base-unit rates (ranked,sealed)`);
+      }
+      return [credits, envAddress("ROYALTY_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address)), rates];
     }
   }
 }
