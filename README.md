@@ -88,7 +88,13 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `MatchPredictions.ts` | 19 |
 | `PrivateLadder.ts` | 16 |
 
-**Multi-agent simulation on Sepolia.** We drove the deployed contracts with simulated agents (scripted wallets, not real players) in two runs, one with 10 agents and one with 20: **996 transactions, 0 failed**. These are simulations, run by us, not organic traffic.
+**Multi-agent simulation on Sepolia.** We drove the deployed contracts with simulated agents (scripted wallets, not real players) in two runs. These are simulations, run by us, not organic traffic. Harness: [#154](https://github.com/armlynobinguar/skirm/pull/154) (`packages/fhevm/scripts/sim`, not merged yet).
+
+| Run | Agents | Contract tx | Funding tx | Sweep tx | Total | Failed |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `mx2ks4cn` | 10 | 240 | 10 | 10 | 260 | 0 |
+| `mx2pv9ax` | 20 | 468 | 20 | 20 | 508 | 0 |
+| **Both** | | **708** | 30 | 30 | **768** | **0** |
 
 ## Play
 
