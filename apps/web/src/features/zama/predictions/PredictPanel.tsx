@@ -11,6 +11,7 @@ import { PREDICTION_CLOSE_TICK } from '@skirm/shared';
 import { useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
 import { formatUnits6, isZeroHandle } from '@/lib/zama/fhe';
+import { readAfter } from '@/lib/zama/fresh';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet } from '@/lib/zama/wallet';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
@@ -112,10 +113,13 @@ export function PredictPanel({ matchId, tick, names, api: injected, contract: fi
       const me = conn.address.toLowerCase();
       setAddress(me);
       const instance = await getFhevmInstance(conn.eip1193);
-      await fn({ api: injected ?? predictionsApi(conn.signer, contract), me, instance, signer: conn.signer });
+      const writer = injected ?? predictionsApi(conn.signer, contract);
+      await fn({ api: writer, me, instance, signer: conn.signer });
+      // Read back at the block the prediction landed in: the public RPC may lag the wallet's.
       const api = reader.current!;
-      setMarket(await api.get(matchId));
-      setHasPrediction(!isZeroHandle((await api.mine(matchId, me)).stake));
+      const [m, p] = await readAfter((t) => Promise.all([api.get(matchId, t), api.mine(matchId, me, t)]), writer.floor?.block);
+      setMarket(m);
+      setHasPrediction(!isZeroHandle(p.stake));
     } catch (e) {
       setError(errorMessage(e));
     } finally {

@@ -8,6 +8,7 @@ import { Button } from '@skirm/ui';
 import { useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
 import { formatUnits6, isZeroHandle } from '@/lib/zama/fhe';
+import { waitForState } from '@/lib/zama/fresh';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet } from '@/lib/zama/wallet';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
@@ -90,7 +91,8 @@ export function PredictionClaim({ matchId, names, api: injected, contract: fixed
       let h = await reader.current!.mine(matchId, me);
       if (!h.claimed) {
         setTx(await api.claim(matchId));
-        h = await reader.current!.mine(matchId, me);
+        // The payout handle is set by the claim: until a node shows it, it reads as zero (no payout).
+        h = await waitForState((t) => reader.current!.mine(matchId, me, t), (x) => x.claimed, { minBlock: api.floor?.block, what: 'your claim' });
       }
       setMineH(h);
       setMine(await revealMine(instance, conn.signer, contract, h));
