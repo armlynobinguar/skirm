@@ -642,6 +642,14 @@ on-chain bracket and records each decided match back on chain through the operat
 (`packages/server/src/zama/sealed-tournament.ts`). An unpaid entrant's match against a paid one is
 decided at once for the paid side.
 
+**On the page.** The tournament page (`apps/web/src/features/zama/tournaments`, behind
+`NEXT_PUBLIC_ZAMA_ENABLED`) shows "Entry: N cSKIRM" and the join flow, then "Bracket seeded on
+Sepolia 🔒→✅" with the seed, a link to the `finalizeSeed` transaction (the KMS proof) and
+"Recompute bracket": it reads `getTournament`, `entrantsOf` and `bracketOf` from Sepolia with no
+wallet, re-runs `sealedBracket` in the browser and also checks the api's first round against it.
+The finalists get "Your prize 🔒 · Reveal" (user decryption of `entryOf(...).prize`), and entrants
+of a cancelled tournament "Refund my entry".
+
 **Gas and HCU** (FHEVM mock, `npx hardhat test test/SealedTournament.ts` prints them):
 
 | Call | Gas | HCU | HCU depth |
