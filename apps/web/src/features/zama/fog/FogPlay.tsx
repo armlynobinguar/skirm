@@ -7,6 +7,7 @@ import { Button } from '@skirm/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSfx } from '@/lib/sfx';
 import { encryptU8s, type TypedDataSigner } from '@/lib/zama/fhe';
+import { readAfter } from '@/lib/zama/fresh';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
 import { shortAddress } from '@/features/zama/credits/credits';
 import { boardCells, type FogCell } from './board';
@@ -99,9 +100,10 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
 
   const side: FogSide | null = game ? sideOf(game, address) : null;
 
-  const refresh = useCallback(async () => {
+  /** Re-reads the header; after this tab's own transaction, at its block (a lagging node shows the old round). */
+  const refresh = useCallback(async (minBlock?: number) => {
     try {
-      const g = await api.read(gameId);
+      const g = await readAfter((t) => api.read(gameId, t), minBlock);
       setGame(g);
       return g;
     } catch (e) {
@@ -112,7 +114,8 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
 
   // Poll the header (and tick the clock).
   useEffect(() => {
-    void refresh();
+    // The lobby's create or join, when it shared this api: the first read reflects it.
+    void refresh(api.floor?.block);
     const t = setInterval(() => {
       setNow(Date.now());
       void refresh();
@@ -122,6 +125,7 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
       clearInterval(t);
       clearInterval(clock);
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the floor is read once, on entry
   }, [refresh, pollMs]);
 
   // New public outcomes: fetch them and play the round's sound.
@@ -187,7 +191,7 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
         const inst = await instance();
         if (awaiting) await finalizePendingRound(api, inst, gameId);
         else setRevealed(await revealEndedGame(api, inst, gameId));
-        await refresh();
+        await refresh(api.floor?.block);
       } catch (e) {
         setError(errorMessage(e));
       } finally {
@@ -202,7 +206,7 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
     setError(null);
     try {
       await fn();
-      await refresh();
+      await refresh(api.floor?.block);
     } catch (e) {
       setError(errorMessage(e));
     } finally {
