@@ -11,6 +11,7 @@ import {
   RedisCostStore,
   RpcBackingTxReader,
   createAuctionReader,
+  createSecretMissionReader,
   createNearAdapters,
   createQueue,
   createRedis,
@@ -55,6 +56,7 @@ async function main(): Promise<void> {
   const backingContract = process.env.BACKING_CONTRACT?.trim() || undefined;
 
   const auctions = createAuctionReader(process.env);
+  const secretMissions = createSecretMissionReader(process.env);
   const deps: ApiDeps = {
     config: {
       ...config,
@@ -99,6 +101,8 @@ async function main(): Promise<void> {
       : {}),
     // Sealed skill auctions on Sepolia: only with ZAMA_ENABLED and SkillAuction deployed.
     ...(auctions ? { auctions } : {}),
+    // Secret missions on Sepolia: only with ZAMA_ENABLED and SecretMissions deployed.
+    ...(secretMissions ? { secretMissions } : {}),
     benchmarkQueue,
     costs: new RedisDailyCosts(readRedis),
     // Hot public reads (ladders, seasons, market, tournaments, community maps) for a few seconds.

@@ -31,6 +31,7 @@ import { RankedController } from './controllers/ranked.controller';
 import { RelayController } from './controllers/relay.controller';
 import { SeasonsController } from './controllers/seasons.controller';
 import { SkillsController } from './controllers/skills.controller';
+import { SecretMissionsController } from './controllers/secret-missions.controller';
 import { ZamaController } from './controllers/zama.controller';
 import { DEPS, type ApiDeps } from './deps';
 import { ApiExceptionFilter } from './errors';
@@ -69,6 +70,7 @@ export class AppModule {
         BackingController,
         RelayController,
         ZamaController,
+        SecretMissionsController,
       ],
       providers: [
         { provide: DEPS, useValue: deps },
