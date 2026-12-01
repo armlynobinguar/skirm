@@ -34,6 +34,7 @@ Each of the seven contracts hides something a transparent chain would leak, and 
 | **`SkillAuction`** | Every bid and raise, the running leader and runner-up, an optional sealed reserve; a losing bid and its refund stay sealed forever | How many addresses bid, the winner and the clearing price (a public reserve, if chosen) |
 | **`BenchmarkSeeds`** | A skill version's benchmark seed, drawn after its prompt hash is committed; only the operator can read it until the publish | The prompt hash, the results hash and the score (bound before the seed opens), then the seed itself |
 | **`MatchPredictions`** | A spectator's side and stake (forever), the running pool split while betting is open, each payout | How many predictions, who predicted and who claimed, and the two totals after the close at tick 30 |
+| **`SkillRoyalties`** (not deployed yet) | What each writer's skills earned when they won ranked matches for their holders, what the writer claimed, and the royalty pool itself | That a writer's skill earned after a win (writer, skill reference, tier) and that the writer claimed |
 | **`PrivateLadder`** | Each player's exact rating (only the player can decrypt it), every rating step, and the operator's one-bit "close enough to pair?" answer | The tier (Bronze to Master), the match results reported to it, and that a pairing check happened |
 
 Every Zama screen marks values with the same 🔒 sealed / ✅ open badge and a **Who can see this?** panel, and shows each confidential wait as a step (Encrypting → Signing → Confirming → Decrypting) with a retry when the relayer is slow.
@@ -75,7 +76,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 
 ## Test evidence
 
-**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 135 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
+**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 153 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
 
 | Test file | Tests |
 | --- | ---: |
@@ -87,6 +88,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `BenchmarkSeeds.ts` | 15 |
 | `MatchPredictions.ts` | 19 |
 | `PrivateLadder.ts` | 16 |
+| `SkillRoyalties.ts` (not deployed yet) | 18 |
 
 ## Play
 
