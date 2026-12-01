@@ -259,58 +259,81 @@ function dayOf(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/** Counters that expire (Redis INCRBY + PEXPIRE in production, shared by every api instance). */
+export interface SponsorCounterStore {
+  /** Adds `by` (may be negative) to `key`, keeping it at most `ttlMs`; resolves with the new value. */
+  add(key: string, by: number, ttlMs: number): Promise<number>;
+  get(key: string): Promise<number>;
+}
+
+/** Per-process counters (tests, local runs). */
+export class MemorySponsorCounters implements SponsorCounterStore {
+  private readonly counts = new Map<string, { n: number; until: number }>();
+  constructor(private readonly clock: () => number = Date.now) {}
+  async add(key: string, by: number, ttlMs: number): Promise<number> {
+    const now = this.clock();
+    const c = this.counts.get(key);
+    const n = (c && c.until > now ? c.n : 0) + by;
+    this.counts.set(key, { n, until: c && c.until > now ? c.until : now + ttlMs });
+    return n;
+  }
+  async get(key: string): Promise<number> {
+    const c = this.counts.get(key);
+    return c && c.until > this.clock() ? c.n : 0;
+  }
+}
+
+const COUNTER_TTL_MS = 2 * 86_400_000;
+
 export interface SponsorReservation {
-  day: string;
   keys: string[];
 }
 
 /**
- * Per-day counters: per account, per address and for the whole sponsor. A slot is reserved before the
- * chain checks and released if the request fails before anything is sent, so two requests at once
- * can not both take the last slot. In memory: one API process (see docs/gas-sponsorship.md).
+ * Per UTC day: N per account, N per address and a budget for the whole sponsor. A request takes its
+ * slots with atomic increments before the chain checks; going over gives them back and refuses, so
+ * two requests at once can never both take the last slot. A request that fails before anything is
+ * sent releases its slots.
  */
 export class SponsorLimiter {
-  private day = '';
-  private readonly counts = new Map<string, number>();
-
   constructor(
     private readonly perDay: number,
     private readonly dailyBudget: number,
     private readonly now: () => number = Date.now,
+    private readonly store: SponsorCounterStore = new MemorySponsorCounters(now),
   ) {}
 
-  private roll(): string {
-    const today = dayOf(this.now());
-    if (today !== this.day) {
-      this.day = today;
-      this.counts.clear();
+  private keys(accountId: string, address: string) {
+    const day = dayOf(this.now());
+    return {
+      acct: `sponsor:${day}:acct:${accountId}`,
+      addr: `sponsor:${day}:addr:${address.toLowerCase()}`,
+      all: `sponsor:${day}:all`,
+    };
+  }
+
+  async remaining(accountId: string, address: string): Promise<number> {
+    const k = this.keys(accountId, address);
+    const [acct, addr, all] = await Promise.all([this.store.get(k.acct), this.store.get(k.addr), this.store.get(k.all)]);
+    return Math.max(0, Math.min(this.perDay - Math.max(acct, addr), this.dailyBudget - all));
+  }
+
+  async reserve(accountId: string, address: string): Promise<SponsorReservation> {
+    const k = this.keys(accountId, address);
+    const keys = [k.acct, k.addr, k.all];
+    const counts = await Promise.all(keys.map((key) => this.store.add(key, 1, COUNTER_TTL_MS)));
+    const over = counts[0]! > this.perDay || counts[1]! > this.perDay ? 'rate_limited' : counts[2]! > this.dailyBudget ? 'budget_exhausted' : null;
+    if (over) {
+      await this.release({ keys });
+      throw over === 'rate_limited'
+        ? new SponsorError('rate_limited', `sponsored transactions are limited to ${this.perDay} a day`)
+        : new SponsorError('budget_exhausted', 'the sponsor has used its budget for today');
     }
-    return today;
+    return { keys };
   }
 
-  remaining(accountId: string, address: string): number {
-    this.roll();
-    const used = Math.max(this.counts.get(`acct:${accountId}`) ?? 0, this.counts.get(`addr:${address.toLowerCase()}`) ?? 0);
-    const budgetLeft = this.dailyBudget - (this.counts.get('all') ?? 0);
-    return Math.max(0, Math.min(this.perDay - used, budgetLeft));
-  }
-
-  reserve(accountId: string, address: string): SponsorReservation {
-    const day = this.roll();
-    const keys = [`acct:${accountId}`, `addr:${address.toLowerCase()}`];
-    for (const k of keys) {
-      if ((this.counts.get(k) ?? 0) >= this.perDay)
-        throw new SponsorError('rate_limited', `sponsored transactions are limited to ${this.perDay} a day`);
-    }
-    if ((this.counts.get('all') ?? 0) >= this.dailyBudget)
-      throw new SponsorError('budget_exhausted', 'the sponsor has used its budget for today');
-    for (const k of [...keys, 'all']) this.counts.set(k, (this.counts.get(k) ?? 0) + 1);
-    return { day, keys };
-  }
-
-  release(r: SponsorReservation): void {
-    if (r.day !== this.day) return;
-    for (const k of [...r.keys, 'all']) this.counts.set(k, Math.max(0, (this.counts.get(k) ?? 0) - 1));
+  async release(r: SponsorReservation): Promise<void> {
+    await Promise.all(r.keys.map((key) => this.store.add(key, -1, COUNTER_TTL_MS)));
   }
 }
 
@@ -396,7 +419,7 @@ export class GasSponsor {
       delegate: this.cfg.delegate,
       chainId: this.cfg.chainId,
       delegated: (await this.delegationOf(address)) === 'delegated',
-      remaining: this.limiter.remaining(accountId, address),
+      remaining: await this.limiter.remaining(accountId, address),
       limits: { perDay: this.cfg.limits.perDay, maxGas: this.cfg.limits.maxGas.toString() },
       allow: this.allowlist.list(),
     };
@@ -433,7 +456,7 @@ export class GasSponsor {
     }
     if (signer !== address) throw new SponsorError('bad_signature', 'the call is not signed by this address for its current nonce');
 
-    const reservation = this.limiter.reserve(req.accountId, address);
+    const reservation = await this.limiter.reserve(req.accountId, address);
     let sent = false;
     try {
       const fee = await this.chain.maxFeePerGas();
@@ -466,7 +489,7 @@ export class GasSponsor {
       this.log.info(`zama sponsor: ${call.contract}.${call.fn} for ${address} in ${res.hash}`);
       return { txHash: res.hash, call };
     } catch (err) {
-      if (!sent) this.limiter.release(reservation);
+      if (!sent) await this.limiter.release(reservation);
       throw err;
     }
   }
@@ -499,8 +522,15 @@ export class GasSponsor {
   }
 }
 
-/** The sponsor when it is configured (see sponsorConfig), else null with a warning (never the key). */
-export function createGasSponsor(env: Record<string, string | undefined> = process.env, log: SponsorLog = console): GasSponsor | null {
+/**
+ * The sponsor when it is configured (see sponsorConfig), else null with a warning (never the key).
+ * `counters`: shared daily counters (the api passes Redis); default per process.
+ */
+export function createGasSponsor(
+  env: Record<string, string | undefined> = process.env,
+  log: SponsorLog = console,
+  counters?: SponsorCounterStore,
+): GasSponsor | null {
   const res = sponsorConfig(env);
   if (!res.config) {
     if (env.ZAMA_SPONSOR_KEY?.trim()) log.warn(`zama sponsor: off (${res.reason})`);
@@ -520,5 +550,6 @@ export function createGasSponsor(env: Record<string, string | undefined> = proce
     estimateGas: (tx) => provider.estimateGas(tx),
     send: (tx) => wallet.sendTransaction(tx),
   };
-  return new GasSponsor(res.config, chain, new SponsorAllowlist(), undefined, operatorQueue(wallet.address), log);
+  const limiter = new SponsorLimiter(res.config.limits.perDay, res.config.limits.dailyBudget, Date.now, counters);
+  return new GasSponsor(res.config, chain, new SponsorAllowlist(), limiter, operatorQueue(wallet.address), log);
 }

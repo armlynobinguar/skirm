@@ -14,6 +14,7 @@ import {
   SponsorAllowlist,
   SponsorError,
   SponsorLimiter,
+  MemorySponsorCounters,
   createGasSponsor,
   sponsorConfig,
   type SponsorChain,
@@ -185,32 +186,48 @@ describe('SponsorAllowlist', () => {
 });
 
 describe('SponsorLimiter', () => {
-  it('allows N a day per account and per address, then refuses, and resets the next UTC day', () => {
+  it('allows N a day per account and per address, then refuses, and resets the next UTC day', async () => {
     let now = Date.UTC(2026, 11, 1, 12);
     const lim = new SponsorLimiter(5, 500, () => now);
-    for (let i = 0; i < 5; i++) lim.reserve('a', '0xAA');
-    expect(lim.remaining('a', '0xaa')).toBe(0);
-    expect(() => lim.reserve('a', '0xBB')).toThrow(expect.objectContaining({ code: 'rate_limited' }));
+    for (let i = 0; i < 5; i++) await lim.reserve('a', '0xAA');
+    expect(await lim.remaining('a', '0xaa')).toBe(0);
+    await expect(lim.reserve('a', '0xBB')).rejects.toMatchObject({ code: 'rate_limited' });
     // Another account on the same address is limited too.
-    expect(() => lim.reserve('b', '0xaa')).toThrow(expect.objectContaining({ code: 'rate_limited' }));
+    await expect(lim.reserve('b', '0xaa')).rejects.toMatchObject({ code: 'rate_limited' });
+    // Refusals do not eat into anyone's count.
+    expect(await lim.remaining('b', '0xbb')).toBe(5);
     now = Date.UTC(2026, 11, 2, 0, 0, 1);
-    expect(lim.remaining('a', '0xaa')).toBe(5);
-    expect(() => lim.reserve('a', '0xaa')).not.toThrow();
+    expect(await lim.remaining('a', '0xaa')).toBe(5);
+    await expect(lim.reserve('a', '0xaa')).resolves.toBeTruthy();
   });
 
-  it('stops everyone once the daily budget is used', () => {
+  it('never lets concurrent requests past the limit', async () => {
+    const lim = new SponsorLimiter(5, 500, () => 0);
+    const results = await Promise.allSettled(Array.from({ length: 12 }, () => lim.reserve('a', '0x1')));
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(5);
+  });
+
+  it('stops everyone once the daily budget is used', async () => {
     const lim = new SponsorLimiter(5, 2, () => 0);
-    lim.reserve('a', '0x1');
-    lim.reserve('b', '0x2');
-    expect(() => lim.reserve('c', '0x3')).toThrow(expect.objectContaining({ code: 'budget_exhausted' }));
-    expect(lim.remaining('c', '0x3')).toBe(0);
+    await lim.reserve('a', '0x1');
+    await lim.reserve('b', '0x2');
+    await expect(lim.reserve('c', '0x3')).rejects.toMatchObject({ code: 'budget_exhausted' });
+    expect(await lim.remaining('c', '0x3')).toBe(0);
   });
 
-  it('gives a released slot back', () => {
+  it('gives a released slot back', async () => {
     const lim = new SponsorLimiter(1, 10, () => 0);
-    const r = lim.reserve('a', '0x1');
-    lim.release(r);
-    expect(lim.remaining('a', '0x1')).toBe(1);
+    await lim.release(await lim.reserve('a', '0x1'));
+    expect(await lim.remaining('a', '0x1')).toBe(1);
+  });
+
+  it('counts through a shared store', async () => {
+    const store = new MemorySponsorCounters(() => 0);
+    const one = new SponsorLimiter(2, 10, () => 0, store);
+    const two = new SponsorLimiter(2, 10, () => 0, store);
+    await one.reserve('a', '0x1');
+    await two.reserve('a', '0x1');
+    await expect(one.reserve('a', '0x1')).rejects.toMatchObject({ code: 'rate_limited' });
   });
 });
 
