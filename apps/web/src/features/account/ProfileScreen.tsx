@@ -38,6 +38,7 @@ import { DataCard } from './DataCard';
 import { AchievementsCard } from './AchievementsCard';
 import { ExternalAgentsCard } from './ExternalAgentsCard';
 import { SkillLoadout } from './SkillLoadout';
+import { ZamaRatingSlot } from '@/features/zama/ladder/ZamaRatingSlot';
 import { CosmeticsEditor } from './CosmeticsEditor';
 import { LookEditor } from './LookEditor';
 
@@ -72,6 +73,7 @@ function ProfileBody() {
         <div className={s.split}>
           <div className={s.main}>
             <RankCard me={me.data} />
+            <ZamaRatingSlot />
             <AgentsCard agents={me.data.agents} />
             <SettingsCard />
             <ExternalAgentsCard agents={me.data.agents} />
