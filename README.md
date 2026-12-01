@@ -77,14 +77,15 @@ NEXT_PUBLIC_API_URL=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4001
   npm run dev -w @skirm/web
 ```
 
-1. **Account → Credits**: connect your wallet, press **Get test credits** (the cSKIRM faucet), then **Reveal** to user-decrypt your own balance.
-2. **PvP lock-in**: **Seal loadout on Sepolia** encrypts your crew in the browser before it leaves the tab.
-3. **Live match**: the 🎲 card shows the seed drawn on chain and the next supply drop as 🔒 until it lands; spectators get **Predict 🔒**.
-4. **Debrief**: **Stakes · Sepolia** links the settlement transaction; **Payout 🔒 Reveal** decrypts only your own.
-5. **Exchange**: place an encrypted bid on a **Sealed auction 🔒** listing.
-6. **`/fog`**: play a Fog Skirm game against a second wallet.
+1. **Get started on Sepolia** (on the sign-in page and Account → Credits): a checklist that connects your wallet, links it to your account, sends you a little test ETH for gas (the api's drip, once a day, or the public faucet) and claims test cSKIRM. Each step reads its state from the chain.
+2. **Account → Credits**: connect your wallet, press **Get test credits** (the cSKIRM faucet), then **Reveal** to user-decrypt your own balance.
+3. **PvP lock-in**: **Seal loadout on Sepolia** encrypts your crew in the browser before it leaves the tab.
+4. **Live match**: the 🎲 card shows the seed drawn on chain and the next supply drop as 🔒 until it lands; spectators get **Predict 🔒**.
+5. **Debrief**: **Stakes · Sepolia** links the settlement transaction; **Payout 🔒 Reveal** decrypts only your own.
+6. **Exchange**: place an encrypted bid on a **Sealed auction 🔒** listing.
+7. **`/fog`**: play a Fog Skirm game against a second wallet.
 
-Server-side flows (settling sealed matches, auction and benchmark workers) also need `ZAMA_OPERATOR_PRIVATE_KEY`; every setting is in [`.env.example`](.env.example).
+Server-side flows (settling sealed matches, auction and benchmark workers) also need `ZAMA_OPERATOR_PRIVATE_KEY`; the test ETH drip needs `ZAMA_DRIP_KEY` (a funded Sepolia key; falls back to the operator key). Every setting is in [`.env.example`](.env.example).
 
 ## Quick start
 
