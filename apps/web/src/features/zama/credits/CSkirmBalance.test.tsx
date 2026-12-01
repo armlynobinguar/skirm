@@ -49,7 +49,7 @@ describe('CSkirmBalance', () => {
     render(<CSkirmBalance />);
     await userEvent.click(await screen.findByTestId('zama-connect'));
     expect(await screen.findByTestId('zama-cskirm-balance')).toHaveTextContent('••••••');
-    expect(m.readBalanceHandle).toHaveBeenCalledWith({}, USER);
+    expect(m.readBalanceHandle).toHaveBeenCalledWith({}, USER, undefined);
   });
 
   it('reveals the balance with a user decrypt and hides it again', async () => {
@@ -63,9 +63,9 @@ describe('CSkirmBalance', () => {
     expect(screen.getByTestId('zama-cskirm-balance')).toHaveTextContent('••••••');
   });
 
-  it('claims the faucet and re-reads the new handle', async () => {
+  it('claims the faucet and re-reads the new handle at the claim’s block', async () => {
     m.restore.mockResolvedValue(conn());
-    m.claimFaucet.mockResolvedValue('0xtx');
+    m.claimFaucet.mockResolvedValue({ hash: '0xtx', block: 42 });
     render(<CSkirmBalance />);
     const button = await screen.findByTestId('zama-faucet');
     await waitFor(() => expect(button).toHaveTextContent('Get 1,000 test credits'));
@@ -74,6 +74,9 @@ describe('CSkirmBalance', () => {
     expect(m.claimFaucet).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(screen.getByTestId('zama-faucet')).toHaveTextContent(/Next claim in 3h/));
     expect(screen.getByTestId('zama-faucet')).toBeDisabled();
+    // Pinned to the receipt's block: a lagging node cannot hand back the balance from before the claim.
+    expect(m.readBalanceHandle).toHaveBeenLastCalledWith({}, USER, 42);
+    expect(m.readFaucet).toHaveBeenLastCalledWith({}, USER, 42);
   });
 
   it('offers a network switch off Sepolia and shows wallet errors', async () => {

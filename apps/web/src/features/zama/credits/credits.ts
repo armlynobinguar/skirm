@@ -1,5 +1,6 @@
 // cSKIRM (ConfidentialSkirmCredits, ERC-7984) calls used by the credits widget.
 import { ConfidentialSkirmCreditsAbi } from '@skirm/fhevm/generated';
+import { receiptBlock } from '@skirm/shared';
 import { Contract, type ContractRunner } from 'ethers';
 import { zamaConfig, type HexAddress } from '@/lib/zama/config';
 import type { Handle } from '@/lib/zama/fhe';
@@ -22,9 +23,12 @@ function credits(runner: ContractRunner): Contract {
   return new Contract(creditsAddress(), ConfidentialSkirmCreditsAbi, runner);
 }
 
-/** The holder's encrypted balance handle (all zeros if they never held cSKIRM). */
-export async function readBalanceHandle(runner: ContractRunner, holder: string): Promise<Handle> {
-  return (await credits(runner).getFunction('confidentialBalanceOf')(holder)) as Handle;
+/** `{ blockTag }` overrides for a view call pinned to a block (none: the latest). */
+const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
+
+/** The holder's encrypted balance handle (all zeros if they never held cSKIRM), at `blockTag` if given. */
+export async function readBalanceHandle(runner: ContractRunner, holder: string, blockTag?: number): Promise<Handle> {
+  return (await credits(runner).getFunction('confidentialBalanceOf')(holder, ...at(blockTag))) as Handle;
 }
 
 export interface FaucetStatus {
@@ -34,19 +38,19 @@ export interface FaucetStatus {
   availableAt: number;
 }
 
-export async function readFaucet(runner: ContractRunner, holder: string): Promise<FaucetStatus> {
+export async function readFaucet(runner: ContractRunner, holder: string, blockTag?: number): Promise<FaucetStatus> {
   const c = credits(runner);
   const [amount, availableAt] = await Promise.all([
-    c.getFunction('faucetAmount')() as Promise<bigint>,
-    c.getFunction('nextFaucetClaimAt')(holder) as Promise<bigint>,
+    c.getFunction('faucetAmount')(...at(blockTag)) as Promise<bigint>,
+    c.getFunction('nextFaucetClaimAt')(holder, ...at(blockTag)) as Promise<bigint>,
   ]);
   return { amount, availableAt: Number(availableAt) };
 }
 
-/** Sends claimFaucet() and waits for one confirmation; returns the tx hash. */
-export async function claimFaucet(signer: ContractRunner): Promise<string> {
-  const { tx } = await trackTx(() => credits(signer).getFunction('claimFaucet')() as Promise<{ hash: string; wait: () => Promise<unknown> }>);
-  return tx.hash;
+/** Sends claimFaucet() and waits for one confirmation; returns the tx hash and the block it landed in. */
+export async function claimFaucet(signer: ContractRunner): Promise<{ hash: string; block: number | undefined }> {
+  const { tx, receipt } = await trackTx(() => credits(signer).getFunction('claimFaucet')() as Promise<{ hash: string; wait: () => Promise<unknown> }>);
+  return { hash: tx.hash, block: receiptBlock(receipt) };
 }
 
 /** "3h 20m" / "12m" / "45s" until `availableAt`, or null if it is already claimable. */
