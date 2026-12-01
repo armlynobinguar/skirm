@@ -68,7 +68,8 @@ describe("SeasonPrizes", function () {
   async function prizeOf(season: bigint, who: HardhatEthersSigner): Promise<bigint> {
     const handle = await prizes.prizeOf(season, who.address);
     if (handle === ethers.ZeroHash) return 0n;
-    return fhevm.userDecryptEuint(FhevmType.euint64, handle, creditsAddress, who);
+    // Through SeasonPrizes, as the web does (the token grants it and the winner access on transfer).
+    return fhevm.userDecryptEuint(FhevmType.euint64, handle, address, who);
   }
 
   /** The contract's share: floor(pot / 10000) * bps (one basis point of the pot, times the place's split). */
@@ -183,7 +184,7 @@ describe("SeasonPrizes", function () {
 
       // A winner reads only its own prize.
       const h = await prizes.prizeOf(1n, top[0]!.address);
-      for (const who of [top[1]!, server, owner, funders[0]!]) await expect(fhevm.userDecryptEuint(FhevmType.euint64, h, creditsAddress, who)).to.be.rejected;
+      for (const who of [top[1]!, server, owner, funders[0]!]) await expect(fhevm.userDecryptEuint(FhevmType.euint64, h, address, who)).to.be.rejected;
 
       const s = await prizes.getSeason(1n);
       expect(s.paid).to.eq(true);
