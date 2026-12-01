@@ -51,7 +51,7 @@ The layout follows System Architecture, everything in `us-central1`. One project
 | Postgres | Supabase project `dzbiuvcfwegxyavzemfe` (staging) | reached through the Supavisor session pooler over TLS ("Database (Supabase)" below); the old Cloud SQL instance is kept for rollback (Appendix) |
 | Redis | Memorystore for Redis `skirm-redis-<env>` | Basic, 1 GiB, `maxmemory-policy=noeviction` (BullMQ) |
 | Maps | Cloud Storage | bucket `<project>-<env>-maps` (for later; maps are bundled) |
-| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below) |
+| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below), `<env>-zama-badges-key` (api only: the achievement badges operator, `ZAMA_BADGES_OPERATOR_PRIVATE_KEY`; see Zama Protocol below) |
 | Skill vault key | Cloud KMS | key ring `skill-vault`, key `skill-prompt-kek-<env>` (`SKILL_KEK_KMS`) |
 | Images | Artifact Registry | repo `skirm`, tagged with the commit |
 | Runtime identity | service account `skirm-run-<env>` | reads only `<env>-*` secrets |
@@ -190,6 +190,20 @@ The operator key settles sealed matches, commits benchmark seeds, runs the predi
 printf %s "$OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-operator-key --data-file=-
 gh variable set ZAMA_ENABLED --body 1
 gh workflow run deploy.yml -f services=all
+```
+
+**Achievement badges (SkirmBadges, not deployed yet).** The api mints soulbound achievement badges
+with an encrypted stat once SkirmBadges is deployed and `generated/index.ts` carries its address.
+To turn them on: create a Sepolia account for the badges operator and fund it with a little test ETH
+(each mint is about 330k gas), deploy with `BADGES_OPERATOR=<that address> DEPLOY_CONTRACTS=SkirmBadges
+npm run deploy:sepolia -w @skirm/fhevm`, commit `deployments/sepolia.json` and `generated/index.ts`,
+and store its key as `<env>-zama-badges-key` (passed to the api only as
+`ZAMA_BADGES_OPERATOR_PRIVATE_KEY`). Without that secret the api signs with `ZAMA_OPERATOR_PRIVATE_KEY`,
+which then has to be the `BADGES_OPERATOR`, and can race realtime's sends for a nonce. No new GitHub
+variable is needed.
+
+```bash
+printf %s "$BADGES_OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-badges-key --data-file=-
 ```
 
 After changing a variable or a secret, run the deploy workflow by hand with `services=all`: the default `services=auto` redeploys only the pieces whose files changed, so a new value would wait for the next commit that touches each service (the web image built for a commit is reused, so a new `SAMPLE_MATCH_ID` lands with the next commit deployed with `services=web` or `all`).

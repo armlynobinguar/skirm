@@ -200,6 +200,9 @@ fi
 # Only the api reads OPS_TOKEN (GET /ops/stats for the skirm-ops dashboard); without the secret the route is off.
 API_SECRETS=$SECRETS
 if has_secret ops-token; then API_SECRETS+=",OPS_TOKEN=$ENV-ops-token:latest"; fi
+# Achievement badges on Sepolia (SkirmBadges): the api mints with its own operator key so it never
+# races realtime for the shared operator's nonce; without it the api falls back to the operator key.
+if has_secret zama-badges-key; then API_SECRETS+=",ZAMA_BADGES_OPERATOR_PRIVATE_KEY=$ENV-zama-badges-key:latest"; fi
 # Gasless relay (api only): the api refuses to start with just one of RELAYER_ACCOUNT_ID and
 # RELAYER_PRIVATE_KEY, so require both or neither here.
 if has_secret relayer-private-key; then
@@ -242,7 +245,7 @@ print(json.dumps({"launchStage": "BETA", "scaling": {"manualInstanceCount": 1}, 
   "serviceAccount": t["serviceAccount"], "vpcAccess": t["vpcAccess"],
   # api-only secrets stay on the api.
   "containers": [{"image": sys.argv[1],
-                  "env": [e for e in c["env"] if e["name"] not in ("OPS_TOKEN", "RELAYER_PRIVATE_KEY")],
+                  "env": [e for e in c["env"] if e["name"] not in ("OPS_TOKEN", "RELAYER_PRIVATE_KEY", "ZAMA_BADGES_OPERATOR_PRIVATE_KEY")],
                   "resources": {"limits": c["resources"]["limits"]}}]}}))' "$REG/worker:$TAG")
   if curl -fsS -o /dev/null -H "$AUTH" "$RUN/workerPools/worker-$ENV"; then
     op=$(curl -fsS -X PATCH -H "$AUTH" -H 'Content-Type: application/json' -d "$body" "$RUN/workerPools/worker-$ENV")
