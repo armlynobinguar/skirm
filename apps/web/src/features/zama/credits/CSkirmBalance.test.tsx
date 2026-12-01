@@ -16,6 +16,7 @@ const m = vi.hoisted(() => ({
   claimFaucet: vi.fn(),
   userDecryptUint: vi.fn(),
   getFhevmInstance: vi.fn(async () => ({})),
+  notice: vi.fn((_busy: boolean): string | null => null),
 }));
 
 vi.mock('@/lib/zama/config', () => ({
@@ -24,6 +25,9 @@ vi.mock('@/lib/zama/config', () => ({
 vi.mock('@/lib/zama/wallet', () => ({ restoreEvmWallet: m.restore, connectEvmWallet: m.connect }));
 vi.mock('@/lib/zama/relayer', () => ({ getFhevmInstance: m.getFhevmInstance }));
 vi.mock('@/lib/zama/fhe', async (orig) => ({ ...(await orig<typeof import('@/lib/zama/fhe')>()), userDecryptUint: m.userDecryptUint }));
+vi.mock('@/features/zama/status/useZamaStatus', () => ({
+  useZamaNetwork: () => ({ status: 'ok', degraded: false, notice: m.notice }),
+}));
 vi.mock('./credits', async (orig) => ({
   ...(await orig<typeof import('./credits')>()),
   creditsAddress: () => TOKEN,
@@ -41,6 +45,7 @@ beforeEach(() => {
   m.restore.mockResolvedValue(null);
   m.readBalanceHandle.mockResolvedValue(HANDLE);
   m.readFaucet.mockResolvedValue({ amount: 1_000_000_000n, availableAt: 0 });
+  m.notice.mockImplementation(() => null);
 });
 
 describe('CSkirmBalance', () => {
@@ -82,6 +87,20 @@ describe('CSkirmBalance', () => {
     render(<CSkirmBalance />);
     await userEvent.click(await screen.findByTestId('zama-switch'));
     expect(await screen.findByTestId('zama-error')).toHaveTextContent('rejected');
+  });
+
+  it('says the network is slow while a reveal waits on it', async () => {
+    m.restore.mockResolvedValue(conn());
+    m.notice.mockImplementation((busy) => (busy ? 'Network slow, retrying…' : 'Zama relayer is slow right now.'));
+    let finish: (v: bigint) => void = () => {};
+    m.userDecryptUint.mockImplementation(() => new Promise<bigint>((r) => (finish = r)));
+    render(<CSkirmBalance />);
+    expect(await screen.findByTestId('zama-network-notice')).toHaveTextContent('Zama relayer is slow right now.');
+    await userEvent.click(await screen.findByTestId('zama-reveal'));
+    expect(await screen.findByRole('status')).toHaveTextContent('Network slow, retrying…');
+    finish(5_000_000n);
+    expect(await screen.findByTestId('zama-cskirm-balance')).toHaveTextContent('5');
+    expect(screen.getByTestId('zama-network-notice')).toHaveTextContent('Zama relayer is slow right now.');
   });
 });
 
