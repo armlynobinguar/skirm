@@ -24,6 +24,8 @@ export interface ZamaConfig {
     benchmarks?: HexAddress | null;
     /** MatchPredictions: confidential spectator predictions on live matches. */
     predictions?: HexAddress | null;
+    /** SealedTournament: FHE-random tournament brackets, cSKIRM entry and prizes (not deployed yet). */
+    tournament?: HexAddress | null;
   };
 }
 
@@ -48,5 +50,6 @@ export const zamaConfig: ZamaConfig = {
     auction: parseAddress(process.env.NEXT_PUBLIC_ZAMA_AUCTION_ADDRESS) ?? sepolia.contracts.SkillAuction,
     benchmarks: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BENCHMARK_ADDRESS) ?? sepolia.contracts.BenchmarkSeeds,
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
+    tournament: parseAddress(process.env.NEXT_PUBLIC_ZAMA_TOURNAMENT_ADDRESS) ?? sepolia.contracts.SealedTournament,
   },
 };

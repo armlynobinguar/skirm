@@ -3,7 +3,9 @@
 // each match shows its two players with their seeds, the winner once decided, and a link to the
 // lobby for the two who play it (the caller's own match is outlined, with a Play button on top).
 // While it takes players: join or leave, and the creator may cancel (the prize pool comes back).
-// At the end: the places and the prizes paid.
+// At the end: the places and the prizes paid. A sealed tournament (Zama) adds the "Sealed seeding"
+// card: its seats are taken on Sepolia, its bracket comes from an FHE-random seed, and its entry and
+// prizes are cSKIRM (features/zama/tournaments).
 import { Badge, Button, fmt } from '@skirm/ui';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
@@ -13,7 +15,9 @@ import { Skeleton } from '@/components/states/Skeleton';
 import { useToast } from '@/components/toast/ToastProvider';
 import { useSession } from '@/lib/auth/session';
 import type { BracketMatch, TournamentDetail } from '@/lib/api/lobbyTypes';
-import { qk } from '@/lib/api/queries';
+import { qk, useMe } from '@/lib/api/queries';
+import { zamaConfig } from '@/lib/zama/config';
+import { SealedSeedingCard } from '@/features/zama/tournaments/SealedSeedingCard';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
 import s from '@/features/pvp/pvp.module.css';
@@ -38,6 +42,8 @@ function Bracket({ t }: { t: TournamentDetail }) {
   const qc = useQueryClient();
   const toast = useToast();
   const { status: session } = useSession();
+  const me = useMe();
+  const sealed = !!t.sealed;
   const handles = new Map(t.entries.map((e) => [e.account.id, e]));
   const done = (d: TournamentDetail) => qc.setQueryData(qk.tournaments.one(t.id), d);
   const act = useMutation({
@@ -89,7 +95,11 @@ function Bracket({ t }: { t: TournamentDetail }) {
             <h2 className={s.h2} id="t-bracket">
               Bracket
             </h2>
-            {open ? <p className={s.note}>The bracket is drawn by Elo when the last place is taken.</p> : null}
+            {open ? (
+              <p className={s.note}>
+                {sealed ? 'The bracket is drawn on Sepolia from an FHE-random seed when the last seat is taken.' : 'The bracket is drawn by Elo when the last place is taken.'}
+              </p>
+            ) : null}
             <div className={l.bracket} data-testid="t-grid">
               {bracketGrid(t).map((col) => (
                 <div key={col.round} className={l.round} data-testid={`t-round-${col.round}`}>
@@ -103,11 +113,18 @@ function Bracket({ t }: { t: TournamentDetail }) {
           </section>
         </div>
         <aside className={s.colSide}>
+          {sealed && zamaConfig.enabled ? (
+            <SealedSeedingCard t={t} client={api} accountId={session === 'signedIn' ? (me.data?.account.id ?? null) : null} onDetail={done} />
+          ) : null}
           <section className={s.card} aria-labelledby="t-prize">
             <h2 className={s.h3} id="t-prize">
               Prize pool
             </h2>
-            {t.prizePool ? (
+            {sealed ? (
+              <p className={s.note} data-testid="t-sealed-prizes">
+                {t.entryFee ? `Entry ${fmt(t.entryFee)} cSKIRM each; the pool pays 70% to the champion and 30% to the runner-up, encrypted to each.` : 'Free entry, no prizes.'}
+              </p>
+            ) : t.prizePool ? (
               <>
                 <b data-testid="t-pool">{fmt(t.prizePool)} credits</b>
                 <p className={s.note}>
@@ -141,7 +158,7 @@ function Bracket({ t }: { t: TournamentDetail }) {
             </ul>
             {session === 'signedIn' && open ? (
               <div className={l.row}>
-                {joined ? (
+                {sealed ? null : joined ? (
                   <Button size="sm" variant="secondary" onClick={() => act.mutate('leave')} disabled={act.isPending} data-testid="t-leave">
                     Leave
                   </Button>

@@ -278,6 +278,8 @@ export interface ApiClient {
   leaveTournament(id: string): Promise<TournamentDetail>;
   /** POST /tournaments/:id/cancel: the creator, before it starts; the pool comes back. */
   cancelTournament(id: string): Promise<TournamentDetail>;
+  /** POST /tournaments/:id/seed: a sealed tournament's seed draw on Sepolia (waits for it). */
+  seedTournament(id: string): Promise<TournamentDetail>;
   /** GET /onboarding: tutorial progress and the home checklist. */
   onboarding(): Promise<Onboarding>;
   /** PUT /onboarding/tutorial: tips seen (only grows), or `done` / `skipped` / `restart`. */
@@ -530,6 +532,7 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     joinTournament: (id) => json('POST', `/tournaments/${enc(id)}/join`),
     leaveTournament: (id) => json('POST', `/tournaments/${enc(id)}/leave`),
     cancelTournament: (id) => json('POST', `/tournaments/${enc(id)}/cancel`),
+    seedTournament: (id) => json('POST', `/tournaments/${enc(id)}/seed`),
     onboarding: () => get('/onboarding'),
     updateTutorial: (body) => json('PUT', '/onboarding/tutorial', { body }),
     dismissChecklist: () => json('POST', '/onboarding/checklist/dismiss'),
