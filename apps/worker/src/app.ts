@@ -11,6 +11,7 @@ import {
   RedisCostStore,
   createAuctionReader,
   createBenchmarkSeeder,
+  createSecretMissionOperator,
   createNearAdapters,
   createQueue,
   createRedis,
@@ -37,6 +38,7 @@ import {
 import { decayConfigFrom, processRankedDecay, type DecayConfig } from './ranked-processor';
 import { processRegistry } from './registry-processor';
 import { processSeasonTick } from './season-processor';
+import { missionPollMs, startSecretMissionPoller } from './secret-missions';
 import { seedOfficialSkills } from './seed';
 import { processTournamentTick } from './tournament-processor';
 import { sweepWorkerHolds } from './hold-sweep';
@@ -207,6 +209,9 @@ export async function startWorkerApp(
   // Sealed skill auctions (ZAMA_ENABLED, SkillAuction deployed): grant each won auction's buyer.
   const auctionReader = createAuctionReader(env);
   const stopAuctions = auctionReader ? startAuctionPoller(deps, auctionReader, auctionPollMs(env)) : null;
+  // Secret missions (ZAMA_ENABLED, SecretMissions deployed, operator key): open today's, reveal yesterday's.
+  const missionOperator = createSecretMissionOperator(env, { warn: (m) => logger.warn(m) });
+  const stopMissions = missionOperator ? startSecretMissionPoller(deps, missionOperator, missionPollMs(env)) : null;
   if (brain.kind === 'greedy')
     logger.warn(
       'benchmarks and trials need a model key (LLM_API_KEY): they end needs_model',
@@ -219,6 +224,7 @@ export async function startWorkerApp(
     eloDecay: decay,
     sealedAuctions: auctionReader ? auctionReader.address : 'off',
     benchmarkSeeds: benchmarkSeeder ? benchmarkSeeder.address : 'keyed',
+    secretMissions: missionOperator ? missionOperator.address : 'off',
   });
 
   // Official starter skills for the market (idempotent, advisory-locked across workers). In the
@@ -242,6 +248,7 @@ export async function startWorkerApp(
     async close(graceMs = 30_000) {
       await seeding;
       await stopAuctions?.();
+      await stopMissions?.();
       const graceful = Promise.all(workers.map((w) => w.close()));
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = await Promise.race([
