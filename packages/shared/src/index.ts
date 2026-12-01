@@ -25,6 +25,7 @@ export * from './fog-skirm';
 export * from './sealed-auction';
 export * from './benchmark-seeds';
 export * from './match-predictions';
+export * from './sealed-polls';
 export * from './kms-proof';
 export * from './chain-read';
 export * from './private-ladder';
