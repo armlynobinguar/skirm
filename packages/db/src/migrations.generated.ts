@@ -479,7 +479,7 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
     ]
   },
   {
-    "tag": "0029_zama_rentals",
+    "tag": "0031_zama_rentals",
     "folderMillis": 1796107661923,
     "bps": true,
     "hash": "fc35418ebc667b11d35a8b6544c66874e0a5841083530cbb7d24d4c5459cc0d6",
