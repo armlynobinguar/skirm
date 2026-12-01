@@ -47,6 +47,8 @@ export const routes = {
   verify: (matchId?: string) => `/verify${matchId ? `?id=${e(matchId)}` : ''}`,
   /** Fog Skirm (Zama, Sepolia): the lobby, or one game by its on-chain id (`?game=`). */
   fog: (gameId?: string) => `/fog${gameId ? `?game=${e(gameId)}` : ''}`,
+  /** Opens a confidential value shared with one wallet (Zama selective disclosure); the query is the link. */
+  zamaViewer: () => '/zama/viewer',
   leaderboards: () => '/leaderboards', // S14
   /** The docs site: the landing page, or one page by its slug (src/features/docs/content/<slug>.md). */
   docs: (slug?: string) => (slug ? `/docs/${e(slug)}` : '/docs'),
@@ -106,6 +108,7 @@ const SCREENS: { re: RegExp; key: string; title: string; sub: string; back: stri
   { re: /^\/tournaments\//, key: 'tournament', title: 'Bracket', sub: '// single elimination', back: routes.tournaments() },
   { re: /^\/replays\/[^/]+\/?$/, key: 'replay', title: 'Replay', sub: '// shared', back: routes.pvp() },
   { re: /^\/fog\/?$/, key: 'fog', title: 'Fog Skirm', sub: '// hidden on chain', back: routes.pvp() },
+  { re: /^\/zama\/viewer\/?$/, key: 'zama-viewer', title: 'Shared value', sub: '// one wallet only', back: routes.home() },
   { re: /^\/verify\/?$/, key: 'verify', title: 'Verify', sub: '// sealed on Zama', back: routes.pvp() },
   { re: /^\/matches\/[^/]+\/result\/?$/, key: 'match-result', title: 'Debrief', sub: '// replay + proof', back: routes.pvp() },
   { re: /^\/matches(\/|$)/, key: 'match', title: 'Live', sub: '// 2 s ticks', back: routes.pvp() },
