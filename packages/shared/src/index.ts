@@ -23,6 +23,7 @@ export * from './models';
 export * from './sealed-loadout';
 export * from './fog-skirm';
 export * from './sealed-auction';
+export * from './sealed-rental';
 export * from './benchmark-seeds';
 export * from './match-predictions';
 export * from './kms-proof';
