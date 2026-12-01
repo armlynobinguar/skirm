@@ -28,3 +28,35 @@ export interface SealedAuctionList {
   contract: string;
   auctions: SealedAuctionCard[];
 }
+
+/** A sealed (cSKIRM) rental offer of another player's agent: no price, it is sealed on chain. */
+export interface SealedRentalOffer {
+  /** The api's offer id (rof_…). */
+  offerId: string;
+  /** The AgentRentals offer id (decimal). */
+  chainOfferId: string;
+  agentId: string;
+  name: string;
+  role: string;
+  vision: number;
+  comms: number;
+  tier: string;
+  ownerHandle: string;
+}
+
+export interface SealedRentalList {
+  /** The AgentRentals address these offers live on (lower-case). */
+  contract: string;
+  offers: SealedRentalOffer[];
+}
+
+/** A pass the api recorded from a verified `Rented` event. */
+export interface SealedRentalPass {
+  rentalId: string;
+  offerId: string;
+  agentId: string;
+  /** The AgentRentals pass id (decimal). */
+  passId: string;
+  matchId: string | null;
+  createdAt: string;
+}

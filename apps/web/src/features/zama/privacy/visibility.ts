@@ -41,6 +41,12 @@ export const VISIBILITY = {
     { value: 'The winner and the price', who: 'Everyone, after the close.', state: 'open' },
     { value: 'How many bid, and from which wallets', who: 'Everyone.', state: 'open' },
   ],
+  rental: [
+    { value: 'The price per match', who: 'Only the owner, for good.', state: 'sealed' },
+    { value: 'What a renter paid', who: 'Only that renter, for good. Change comes back on its own.', state: 'sealed' },
+    { value: 'That a rental happened, and who rented', who: 'Everyone.', state: 'open' },
+    { value: "The agent's skills", who: 'Only the owner. The renter fields the agent without seeing them.', state: 'sealed' },
+  ],
   predictions: [
     { value: 'Your side and stake', who: 'Only your wallet, for good.', state: 'sealed' },
     { value: 'Your payout', who: 'Only your wallet.', state: 'sealed' },
