@@ -7,12 +7,16 @@
 //   PUT  /zama/evm-link    { address, signature } links it (personal_sign of evmLinkMessage)
 //   GET  /zama/auctions    ?skillId=             registered auctions (public; open first)
 //   POST /zama/auctions    { skillId, version, auctionId }  registers the caller's on-chain auction
+//   GET  /zama/sponsor                           gas sponsorship status for the caller's linked address
+//   POST /zama/sponsor/relay { target, data, deadline, signature, authorization? }  sponsors one call
 //
 // Auction routes answer 404 `auctions_disabled` unless ZAMA_ENABLED is on and SkillAuction is
-// deployed (deps.auctions). The EVM link works either way.
+// deployed (deps.auctions). The EVM link works either way. The sponsor routes are off (status
+// `{ enabled: false }`, relay 404 `sponsor_disabled`) unless deps.sponsor is set: ZAMA_ENABLED,
+// ZAMA_SPONSOR_KEY and the deployed delegate (docs/gas-sponsorship.md).
 import { Body, Controller, Get, HttpCode, Inject, Post, Put, Query } from '@nestjs/common';
 import type { AccountRow, SkillAuctionRow } from '@skirm/db';
-import { AuctionCheckError, auctionSkillRef, checkRegisteredAuction, verifyEvmLink, type AuctionReader } from '@skirm/server';
+import { AuctionCheckError, SponsorError, auctionSkillRef, checkRegisteredAuction, verifyEvmLink, type AuctionReader } from '@skirm/server';
 import { z } from 'zod';
 import { CurrentAccount, Public, mustAccount } from '../auth';
 import { DEPS, type ApiDeps } from '../deps';
@@ -29,6 +33,35 @@ const registerBody = z
   })
   .strict();
 const listQuery = z.object({ skillId: skillId.optional() });
+const hex = (max: number) => z.string().regex(/^0x[0-9a-fA-F]*$/).max(max);
+const uintString = z.string().regex(/^(0x[0-9a-fA-F]{1,64}|[0-9]{1,78})$/);
+const relayBody = z
+  .object({
+    target: evmAddress,
+    // An input proof for a full sealed loadout is a few KB; 32 KB leaves room and bounds the work.
+    data: hex(32_768),
+    deadline: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
+    authorization: z
+      .object({
+        address: evmAddress,
+        chainId: uintString,
+        nonce: uintString,
+        r: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+        s: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+        yParity: z.union([z.literal(0), z.literal(1)]),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+/** HTTP status per sponsor refusal: limits are 429, a gas spike 503, everything else the caller's request. */
+function sponsorStatus(code: SponsorError['code']): number {
+  if (code === 'rate_limited' || code === 'budget_exhausted') return 429;
+  if (code === 'gas_price_too_high') return 503;
+  return 422;
+}
 
 const disabled = () => new ApiError(404, 'auctions_disabled', 'sealed auctions are not enabled on this server');
 
@@ -112,6 +145,37 @@ export class ZamaController {
     });
     const [view] = await this.views([row]);
     return view;
+  }
+
+  @Get('sponsor')
+  async sponsorStatus(@CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const sponsor = this.deps.sponsor;
+    if (!sponsor) return { enabled: false };
+    if (!account.evmAddress) return { enabled: true, linked: false, delegate: sponsor.delegate };
+    try {
+      return { ...(await sponsor.status(account.id, account.evmAddress)), linked: true };
+    } catch {
+      throw new ApiError(503, 'chain_unavailable', 'Sepolia RPC is unavailable, try again');
+    }
+  }
+
+  @Post('sponsor/relay')
+  @HttpCode(202)
+  async sponsorRelay(@Body() body: unknown, @CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const sponsor = this.deps.sponsor;
+    if (!sponsor) throw new ApiError(404, 'sponsor_disabled', 'gas sponsorship is not enabled on this server');
+    const b = parse(relayBody, body);
+    // Only the caller's own linked address: the sponsor's limits are per account and per address.
+    if (!account.evmAddress) throw new ApiError(422, 'evm_link_required', 'link an EVM address first');
+    try {
+      const res = await sponsor.relay({ accountId: account.id, address: account.evmAddress, ...b });
+      return { txHash: res.txHash, contract: res.call.contract, fn: res.call.fn };
+    } catch (err) {
+      if (err instanceof SponsorError) throw new ApiError(sponsorStatus(err.code), err.code, err.message);
+      throw new ApiError(503, 'chain_unavailable', 'Sepolia RPC is unavailable, try again');
+    }
   }
 
   /** Public auction cards: the skill's public name, the seller's handle, the outcome once known. */

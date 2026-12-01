@@ -11,6 +11,7 @@ import {
   RedisCostStore,
   RpcBackingTxReader,
   createAuctionReader,
+  createGasSponsor,
   createNearAdapters,
   createQueue,
   createRedis,
@@ -20,7 +21,7 @@ import {
 } from '@skirm/server';
 import { createApp } from './app.module';
 import type { ApiDeps } from './deps';
-import { BullBenchmarkQueue, RedisDailyCosts } from './infra';
+import { BullBenchmarkQueue, RedisDailyCosts, RedisSponsorCounters } from './infra';
 import { RedisReadCache } from './read-cache';
 import { RpcNearKeyChecker } from './near-link';
 import { RedisRateLimitStore, rateLimitsFromEnv } from './rate-limit';
@@ -55,6 +56,8 @@ async function main(): Promise<void> {
   const backingContract = process.env.BACKING_CONTRACT?.trim() || undefined;
 
   const auctions = createAuctionReader(process.env);
+  // Off unless ZAMA_ENABLED, ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS are set.
+  const sponsor = createGasSponsor(process.env, console, new RedisSponsorCounters(queueRedis));
   const deps: ApiDeps = {
     config: {
       ...config,
@@ -99,6 +102,8 @@ async function main(): Promise<void> {
       : {}),
     // Sealed skill auctions on Sepolia: only with ZAMA_ENABLED and SkillAuction deployed.
     ...(auctions ? { auctions } : {}),
+    // Gas-sponsored first transactions (EIP-7702): only once the delegate is deployed and a key is set.
+    ...(sponsor ? { sponsor } : {}),
     benchmarkQueue,
     costs: new RedisDailyCosts(readRedis),
     // Hot public reads (ladders, seasons, market, tournaments, community maps) for a few seconds.
