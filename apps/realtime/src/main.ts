@@ -12,6 +12,7 @@ import {
   createRedis,
   createLadderOperator,
   createMatchSettler,
+  createRoyaltyOperator,
   createPredictionOperator,
   createSealedMatchReader,
   createVault,
@@ -90,6 +91,9 @@ async function bootstrap(): Promise<void> {
     // isCloseMatch pairing check. Null when off.
     privateLadder: createLadderOperator(process.env, log),
     ladderMatchmaking: ladderMatchmakingFrom(process.env),
+    // Confidential skill royalties (ZAMA_ENABLED, SkillRoyalties deployed, the same operator key): a
+    // ranked win accrues cSKIRM to the writers of the winning crew's skills. Null when off.
+    skillRoyalties: createRoyaltyOperator(process.env, log),
     log,
   };
 
