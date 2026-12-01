@@ -11,6 +11,7 @@ import {
   createQueue,
   createRedis,
   createLadderOperator,
+  createSecretMissionOperator,
   createMatchSettler,
   createPredictionOperator,
   createSealedMatchReader,
@@ -90,6 +91,9 @@ async function bootstrap(): Promise<void> {
     // isCloseMatch pairing check. Null when off.
     privateLadder: createLadderOperator(process.env, log),
     ladderMatchmaking: ladderMatchmakingFrom(process.env),
+    // Secret missions (ZAMA_ENABLED, SecretMissions deployed, the same operator key): each stored ranked
+    // match's metric is encrypted and submitted for players with a linked address. Null when off.
+    secretMissions: createSecretMissionOperator(process.env, log),
     log,
   };
 

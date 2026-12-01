@@ -79,6 +79,7 @@ import { LedgerV2Credits, v2HoldId } from './credits';
 import { ExternalBrain, isExternalBrain, type WebhookPost } from './external';
 import { DEFAULT_V2_TIMING, TEAMS, V2Match, crewLimitOf, type V2BanError, type V2CommandError, type V2CommandInput, type V2ControlError, type V2Finish, type V2MatchDeps, type V2MatchEnd, type V2Playbook, type V2Roster, type V2Setup, type V2Side, type V2SkillMeta, type V2Timing } from './match';
 import { PrivateLadderSync } from './ladder';
+import { SecretMissionSync } from './missions';
 import { MatchMarkets } from './predictions';
 import type { V2FrameStore } from './replay';
 
@@ -95,7 +96,7 @@ export interface V2Search {
   draft?: boolean;
   /** The player's Elo and ranked matches as they queued (their tier on v2_found). */
   rank?: { elo: number; rankedMatches: number };
-  /** Ranked, with the private ladder on: the EVM address linked as the player queued. */
+  /** Ranked, with the private ladder or secret missions on: the EVM address linked as the player queued. */
   evm?: string;
 }
 
@@ -168,6 +169,8 @@ export interface V2HubDeps {
   predictions?: PredictionOperator | null;
   /** The private ladder (ZAMA_ENABLED, operator key set): ranked results reported on chain, optional pairing check. Absent: none. */
   ladder?: PrivateLadderSync | null;
+  /** Secret missions (ZAMA_ENABLED, operator key set): each stored ranked match's metric is submitted on chain. Absent: none. */
+  missions?: SecretMissionSync | null;
   log: Logger;
 }
 
@@ -218,7 +221,7 @@ export class V2Hub {
   private readonly waitingIn = new Map<string, string>();
   /** Matches started from a lobby: settled when they end. */
   private readonly lobbyMatches = new Set<string>();
-  /** Live ranked matches with the private ladder on: the addresses linked as the players queued. */
+  /** Live ranked matches with the private ladder or secret missions on: the addresses linked as the players queued. */
   private readonly ladderAddresses = new Map<string, Record<Team, string | undefined>>();
   /** Campaign matches: match id → the player and the mission, recorded when they end. */
   private readonly campaignMatches = new Map<string, { accountId: string; missionId: string }>();
@@ -280,7 +283,7 @@ export class V2Hub {
       ...(mapId !== undefined ? { mapId } : {}),
       ...(opts.draft ? { draft: true } : {}),
       ...(account ? { rank: { elo: account.elo, rankedMatches: account.rankedMatches } } : {}),
-      ...(ranked && this.deps.ladder && account?.evmAddress ? { evm: account.evmAddress } : {}),
+      ...(ranked && (this.deps.ladder || this.deps.missions) && account?.evmAddress ? { evm: account.evmAddress } : {}),
     };
     const pool = v2Pool(payload);
     this.matchmaker.add({ key: user.accountId, lane: lane(ranked), ...(pool ? { pool } : {}), rating: account?.elo ?? 1200, payload });
@@ -1029,7 +1032,7 @@ export class V2Hub {
       if (pickedId !== undefined && !picked) throw new V2HubError('invalid_crew', 'the picked map does not take both crews');
       const map = picked ?? (this.deps.pickMap ?? ((f) => f[Math.floor(Math.random() * f.length)]!))(fits);
       const ranked = a.payload.ranked;
-      if (ranked && this.deps.ladder) this.ladderAddresses.set(matchId, { A: a.payload.evm, B: b.payload.evm });
+      if (ranked && (this.deps.ladder || this.deps.missions)) this.ladderAddresses.set(matchId, { A: a.payload.evm, B: b.payload.evm });
       const difficulty = ranked ? RANKED_DIFFICULTY : a.payload.difficulty;
       // Draft searches pair only with draft searches (v2PoolsMatch).
       const draft = !ranked && !!a.payload.draft;
@@ -1139,6 +1142,7 @@ export class V2Hub {
     const settled = this.settleSealed(end, match, stored);
     this.resolveMarket(end, stored, settled);
     this.reportLadder(end, match, stored, settled);
+    this.submitMissions(end, match, stored ? row : null);
     if (end.result && !stored) {
       log.error(`v2 match ${end.matchId}: result not stored (${row ? `row is ${row.status}` : 'record failed'}), ending it void`);
       this.campaignMatches.delete(end.matchId);
@@ -1243,6 +1247,18 @@ export class V2Hub {
     this.track(ladder.afterMatch(end.matchId, { A: entrant('A'), B: entrant('B') }, winner, settled));
   }
 
+  /**
+   * A stored ranked result goes to today's secret mission in the background: each player who queued
+   * with a linked address gets the match's metric submitted (encrypted) for them.
+   */
+  private submitMissions(end: V2MatchEnd, match: V2Match, row: V2MatchRow | null): void {
+    const missions = this.deps.missions;
+    if (!missions || !match.setup.ranked || !row) return;
+    const at = this.ladderAddresses.get(end.matchId);
+    if (!at) return;
+    this.track(missions.afterMatch(end.matchId, row, at));
+  }
+
   /** A campaign match's result for its player; a cleared chapter grants its rewards (logged, never fatal). */
   private async recordCampaign(matchId: string, c: { accountId: string; missionId: string }, result: MatchResult): Promise<void> {
     const { repos, log } = this.deps;
@@ -1309,6 +1325,7 @@ export class V2Hub {
   async close(): Promise<void> {
     this.closing = true;
     this.deps.ladder?.stop();
+    this.deps.missions?.stop();
     this.matchmaker.stop();
     this.matchmaker.clear();
     for (const a of [...this.waitingIn.keys()]) this.unready(a);

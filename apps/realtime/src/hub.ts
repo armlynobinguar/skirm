@@ -6,6 +6,7 @@ import { createGreedyBrain } from '@skirm/decision-engine/v2';
 import { consoleLogger, type Logger, type RealtimeDeps } from './deps';
 import { V2Hub, V2HubError } from './v2/hub';
 import { LADDER_CHECK_TIMEOUT_MS, LADDER_VETO_MS, PrivateLadderSync } from './v2/ladder';
+import { SecretMissionSync } from './v2/missions';
 import { DEFAULT_V2_TIMING } from './v2/match';
 import { PubSubV2FrameStore } from './v2/replay';
 import {
@@ -102,6 +103,15 @@ export class RealtimeHub {
               matchmaking: deps.ladderMatchmaking?.enabled ?? false,
               checkTimeoutMs: deps.ladderMatchmaking?.timeoutMs ?? LADDER_CHECK_TIMEOUT_MS,
               vetoMs: deps.ladderMatchmaking?.vetoMs ?? LADDER_VETO_MS,
+              now: () => this.scheduler.now(),
+              setTimeout: (fn, ms) => this.scheduler.setTimeout(fn, ms),
+              clearTimeout: (t) => this.scheduler.clearTimeout(t),
+            }),
+          }
+        : {}),
+      ...(deps.secretMissions
+        ? {
+            missions: new SecretMissionSync(deps.secretMissions, this.log, {
               now: () => this.scheduler.now(),
               setTimeout: (fn, ms) => this.scheduler.setTimeout(fn, ms),
               clearTimeout: (t) => this.scheduler.clearTimeout(t),
