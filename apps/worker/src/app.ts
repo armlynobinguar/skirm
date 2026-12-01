@@ -12,6 +12,7 @@ import {
   createAuctionReader,
   createBenchmarkSeeder,
   createNearAdapters,
+  createSeasonPrizesOperator,
   createQueue,
   createRedis,
   createVault,
@@ -184,6 +185,8 @@ export async function startWorkerApp(
   const vault = createVault(config);
   // Benchmark seeds drawn on chain (ZAMA_ENABLED, BenchmarkSeeds deployed, operator key); else keyed hash.
   const benchmarkSeeder = createBenchmarkSeeder(env, { warn: (m) => logger.warn(m) });
+  // Season prizes in cSKIRM (ZAMA_ENABLED, SeasonPrizes deployed, operator key); else none on chain.
+  const seasonPrizes = createSeasonPrizesOperator(env, { warn: (m) => logger.warn(m) });
   const deps: WorkerDeps = {
     repos: createRepos(db),
     vault,
@@ -194,6 +197,7 @@ export async function startWorkerApp(
     benchmarkQueue: bullBenchmarkQueue(benchmarkQueue),
     ...(env.BENCH_SECRET?.trim() ? { benchSecret: env.BENCH_SECRET.trim() } : {}),
     benchmarkSeeder,
+    seasonPrizes,
     clock: systemClock,
     logger,
   };
@@ -219,6 +223,7 @@ export async function startWorkerApp(
     eloDecay: decay,
     sealedAuctions: auctionReader ? auctionReader.address : 'off',
     benchmarkSeeds: benchmarkSeeder ? benchmarkSeeder.address : 'keyed',
+    seasonPrizes: seasonPrizes ? seasonPrizes.address : 'off',
   });
 
   // Official starter skills for the market (idempotent, advisory-locked across workers). In the
