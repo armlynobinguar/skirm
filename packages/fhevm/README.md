@@ -578,6 +578,36 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## Selective disclosure: show one value to one address
+
+A player can show one confidential value to one chosen address without making it public: their
+PrivateLadder rating, their cSKIRM balance or their escrowed SkillAuction bid. **This works on the
+live Sepolia contracts. No contract change and no redeploy.**
+
+Each of those values is stored with `FHE.allowThis(value)` and `FHE.allow(value, player)`. The Zama
+ACL lets any account already allowed on a handle allow another one (`ACL.allow(handle, account)`
+checks only that the caller is allowed). So the player's wallet calls the ACL directly (Sepolia ACL
+`0xf0Ffdc93b7E186bC2f8CB3dAA75D86d1930A433D`, from `ZamaConfig.sol`), and the viewer user-decrypts
+the handle against the same contract, because the KMS needs both the viewer and the contract on the ACL.
+No `shareWith` function and no separate registry contract are needed.
+
+What a grant covers, and doesn't:
+
+- **This value, now.** A grant is on one ciphertext handle. A rating changes after every ranked match,
+  a balance with every transfer, stake, payout or faucet claim, and a bid when it is raised. Each
+  change writes a new handle the viewer can't read unless it is shared again.
+- **For good.** The ACL has no revoke for a handle, so a grant can't be taken back.
+- **Passed on.** The viewer is now allowed on the handle, so it can allow others the same way.
+- `ACL.delegateForUserDecryption` (revocable, with an expiry) covers *every* handle of a contract
+  for a delegate, not one value, so it is not used here.
+
+`test/SelectiveDisclosure.ts` checks each of these on the mock for the three values: the holder can
+grant, the viewer can decrypt, a stranger can't decrypt, a non-holder can't grant, a new handle is
+not covered, and the viewer can pass it on. The web's **Share 🔒** button (next to Reveal on the
+rating, the balance and your own bid) sends the grant and gives a `/zama/viewer?…` link. The
+recipient opens it, connects that wallet and decrypts the value. Any other wallet sees "Not shared
+with this wallet".
+
 ## Deploy to Sepolia
 
 ```bash
