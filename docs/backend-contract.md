@@ -37,7 +37,7 @@ The single reference for `apps/api`, `apps/worker`, `apps/realtime` and `apps/we
 | `ZAMA_ENABLED` | unset (off) | api, worker, realtime: the Zama Protocol features (packages/fhevm on Sepolia): sealed loadouts and stakes, sealed auctions, benchmark seeds drawn on chain, sealed predictions, the private ladder |
 | `SEPOLIA_RPC_URL` | `https://ethereum-sepolia-rpc.publicnode.com` | the Sepolia JSON-RPC endpoint the server reads and writes the FHEVM contracts through |
 | `ZAMA_OPERATOR_PRIVATE_KEY` | unset | the operator key (the deploy's `MATCH_OPERATOR`, `BENCHMARK_OPERATOR`, `PREDICTIONS_OPERATOR`): settles sealed matches, commits benchmark seeds, runs prediction markets and reports to the private ladder. Without it the server only reads the chain. Never commit it |
-| `ZAMA_MATCH_ADDRESS` / `ZAMA_AUCTION_ADDRESS` / `ZAMA_BENCHMARK_ADDRESS` / `ZAMA_PREDICTIONS_ADDRESS` / `ZAMA_LADDER_ADDRESS` | `packages/fhevm/deployments/sepolia.json` | override a contract address |
+| `ZAMA_MATCH_ADDRESS` / `ZAMA_AUCTION_ADDRESS` / `ZAMA_BENCHMARK_ADDRESS` / `ZAMA_PREDICTIONS_ADDRESS` / `ZAMA_LADDER_ADDRESS` / `ZAMA_RENTALS_ADDRESS` | `packages/fhevm/deployments/sepolia.json` | override a contract address |
 | `ZAMA_RELAYER_URL` | the SDK's Sepolia relayer | the Zama relayer the worker user-decrypts through |
 | `ZAMA_AUCTION_POLL_MS` | `30000` | worker: how often it polls registered sealed auctions |
 | `ZAMA_LADDER_MATCHMAKING`, `ZAMA_LADDER_CHECK_TIMEOUT_MS` | off | realtime: `1` asks the private ladder `isCloseMatch` before two linked, registered ranked searches pair, waiting at most the timeout before pairing without it |
@@ -240,6 +240,9 @@ The confidential features run on the FHEVM contracts in `packages/fhevm` (addres
 | PUT | `/zama/evm-link` | `{ address, signature }` | links it; `signature` is a `personal_sign` of `evmLinkMessage` from that address. Works whether or not `ZAMA_ENABLED` is on |
 | GET | `/zama/auctions` | `?skillId=` | public. The sealed-bid auctions registered for skills, open first |
 | POST | `/zama/auctions` | `{ skillId, version, auctionId }` | registers the caller's on-chain `SkillAuction` auction for that version; the worker grants the version to the buyer whose linked EVM address won once the chain finalizes the sale |
+| GET | `/zama/rentals` | | other players' sealed (cSKIRM) rental offers on `AgentRentals`: agent stats and owner, never a price. `404 rentals_disabled` unless ZAMA_ENABLED and AgentRentals is deployed (not yet) |
+| POST | `/zama/rentals/offers` | `{ agentId, txHash }` | registers the offer the caller posted: the tx's `OfferPosted` must be for that agent, from the caller's linked EVM address, still active. `422 evm_link_required`, `no_offer`, `wrong_owner`; `409 tx_pending`, `offer_inactive`, `duplicate_offer`; `503 chain_unavailable`. End it with `withdrawOffer` on chain, then `PUT /agents/:id/rental { priceYocto: null }` |
+| POST | `/zama/rentals/passes` | `{ txHash }` | records a one-match pass per `Rented` event in that `confirm` tx for the caller's linked address (checked with `getPass`), keyed by contract and pass id so a retry returns the same pass. `422 wrong_renter`, `no_rental`, `unknown_offer`, `tx_failed`; `409 tx_pending`. `POST /rentals/:offerId` refuses a sealed offer (`409 sealed_offer`) |
 
 The auction routes answer `404 auctions_disabled` unless `ZAMA_ENABLED` is on and `SkillAuction` is deployed.
 

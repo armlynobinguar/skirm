@@ -184,6 +184,8 @@ Repository variables (Settings → Secrets and variables → Actions → Variabl
 
 The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer) and `ZAMA_LADDER_MATCHMAKING`.
 
+Agent rentals in cSKIRM with sealed prices (`AgentRentals`) are **not deployed yet**: until `DEPLOY_CONTRACTS=AgentRentals npm run deploy:sepolia -w @skirm/fhevm` runs and its `deployments/sepolia.json` + `generated/` are committed, the api's `/zama/rentals` routes answer 404 and the web keeps rentals hidden. No new repository variable or secret: the address comes from `packages/fhevm/generated` (optional override `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS`), the server reads the chain only, and migration `0031_zama_rentals` runs with the others.
+
 The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets and reports to the private ladder. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
 
 ```bash
