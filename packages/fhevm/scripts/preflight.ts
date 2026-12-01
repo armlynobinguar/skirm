@@ -31,6 +31,7 @@ async function main(): Promise<void> {
     BenchmarkSeeds: [placeholder, 86_400],
     MatchPredictions: [placeholder, ethers.ZeroAddress, placeholder, ethers.ZeroAddress, 0],
     PrivateLadder: [ethers.ZeroAddress, placeholder, 200],
+    SecretMissions: [placeholder],
   };
   let total = 0n;
   for (const name of EXPORTED_CONTRACTS) {
