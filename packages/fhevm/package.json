@@ -13,7 +13,13 @@
     "typecheck": "npm run compile && tsc --noEmit",
     "deploy:sepolia": "hardhat run scripts/deploy.ts --network sepolia",
     "export": "cross-env TS_NODE_TRANSPILE_ONLY=true hardhat run scripts/export.ts",
-    "clean": "rimraf ./artifacts ./cache ./types ./fhevmTemp"
+    "clean": "rimraf ./artifacts ./cache ./types ./fhevmTemp",
+    "sim:setup": "node scripts/sim/setup.cjs",
+    "sim:run": "node scripts/sim/sim.cjs",
+    "sim:run20": "node scripts/sim/sim20.cjs",
+    "sim:verify": "node scripts/sim/verify-fog.cjs && node scripts/sim/check.cjs",
+    "sim:summary": "node scripts/sim/summary.cjs",
+    "sim:sweep": "node scripts/sim/sweep.cjs"
   },
   "dependencies": {
     "@fhevm/solidity": "0.11.1",
