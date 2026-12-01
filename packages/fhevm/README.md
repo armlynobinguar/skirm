@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `SealedDraft` (**not deployed yet**) | Sealed draft: in draft mode both crews pick their skill bans at the same time as encrypted pool indexes, so nobody can counter-pick. Duplicate and out-of-range picks become passes under FHE; once both picked (or the deadline passed) anyone reveals them together with a KMS-verified public decryption. See below. |
 
 ## Setup
 
@@ -578,6 +579,54 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## SealedDraft: simultaneous encrypted picks (not deployed yet)
+
+**What it fixes.** skirm's draft mode (a casual queue) bans skills before lock-in: each crew bans one
+of the rival crew's equipped skills (`DEFAULTS.draft.bansPerSide`). Taken in turns, crew B sees crew
+A's ban before making its own and can answer it: a counter-pick. Ranked has no pick phase besides the
+crew lock-in, which SkirmMatch already seals. SkirmMatch's sealed loadout is a crew, not a pick from
+a pool, and the deployed contract cannot grow a new call, so the draft gets its own small contract.
+
+**How it works.** Both players submit their picks as `externalEuint8` (1-based indexes into the pool
+they pick from, 0 = pass). Until both have picked, nobody can read a pick: not the rival, not the
+game server, not a block explorer; only the player who made it (ACL). Then anyone calls `reveal`, and
+the plaintexts come back through the relayer with a KMS proof that `finalizeReveal` checks on chain.
+
+| Call | Who | What |
+| --- | --- | --- |
+| `createDraft(id, playerA, playerB, poolSizes[2], picks, window)` | a player (or anyone, both seats open) | `id = keccak256(utf8(offchainMatchId))`, the same key as SkirmMatch. `poolSizes`: how many items side 0 and side 1 pick from (public: the size of each crew's ban pool). `picks` 1 to 3 per side. `window` 1 min to 1 day. |
+| `submitPicks(id, side, picks[3], proof)` | that side's player | Three `externalEuint8` under one proof; only the first `picks` are kept. One submission per side (`AlreadyPicked`), before the deadline (`PickClosed`). An open seat goes to the first picker. |
+| `reveal(id)` | anyone, once both picked or after the deadline | Marks the picks publicly decryptable (`RevealRequested`). A side that never picked passes; with no picks at all the draft resolves at once (`DraftRevealed`). Before that: `PickStillOpen`. |
+| `finalizeReveal(id, abiEncodedClearValues, decryptionProof)` | anyone | `FHE.checkSignatures`, then the picks are stored (`revealedPicks`) and emitted (`PicksRevealed` per side). |
+
+**Conflict rules, under FHE.** They run in `submitPicks`, so no rule leaks a value and the stored
+handles are already normalized: a pick past the side's pool size becomes a pass
+(`select(le(p, poolSize), p, 0)`), and a pick equal to an earlier pick of the same side becomes a
+pass (`select(eq(p, prev), 0, p)`), so a side never spends two bans on one item. The two sides pick
+from different pools (each bans the rival's skills), so they cannot clash with each other.
+
+**Game flow.** On the ban screen (`NEXT_PUBLIC_ZAMA_ENABLED=1`) the player picks a skill under
+"Sealed draft 🔒" and presses "Seal my ban on Sepolia". The tab sends `v2_draft_seal`; realtime
+(`ZAMA_ENABLED=1`, SealedDraft configured) turns the draft simultaneous for both crews, as long as no
+ban has landed yet: no more turns, one window of 180 s, each crew's pool fixed as it stands. The tab
+creates the draft if needed (90 s window), encrypts the pick, submits it and waits; the rival shows
+only as "Rival has picked 🔒". Once both picked, or the deadline resolved a rival who never did,
+team A reveals and finalizes (team B steps in if it does not land), the tab shows "✓ revealed on
+Sepolia" with the transaction, and sends `v2_draft_revealed`. Realtime reads `revealedPicks` through
+`@skirm/server` `EthersSealedDraftReader`, checks the seat is the address the player declared and the
+pool matches its own, and lands every ban at once (flagged `sealed` in `v2_draft` and the debrief).
+A rival without a wallet bans off chain in the same window; the server holds that ban unseen until
+both are in. A crew whose bans never came in passes.
+
+**Deploy.** It takes no constructor arguments: `DEPLOY_CONTRACTS=SealedDraft npm run deploy:sepolia
+-w @skirm/fhevm`, then commit `deployments/sepolia.json` and `generated/index.ts`. Until then the
+web shows "not deployed yet" and realtime refuses `v2_draft_seal` (`zama_off`);
+`ZAMA_DRAFT_ADDRESS` / `NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS` point both at a draft deployed by hand.
+
+**Known limits.** Pool sizes and the number of picks are public, and so is who picked (the
+transaction sender). The server checks a draft's pool sizes against its own; a draft created with
+other sizes makes its picks pass.
+
 ## Deploy to Sepolia
 
 ```bash
@@ -628,6 +677,7 @@ npx hardhat verify --network sepolia <fogAddress>
 npx hardhat verify --network sepolia <auctionAddress> <creditsAddress> <treasury> <feeBps>
 npx hardhat verify --network sepolia <benchmarkSeedsAddress> <operator> <revealWindow>
 npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matchAddress> <operator> <treasury> <feeBps>
+npx hardhat verify --network sepolia <sealedDraftAddress>
 ```
 
 ## Address + ABI export
