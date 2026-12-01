@@ -10,6 +10,8 @@
 // pool says how it fills instead of showing 0.00 NEAR.
 // Prizes are paid in NEAR: with config.near.enabled off (the default) the season shows no pool and no
 // projected prize, and ranked results point to the private ladder on Sepolia instead of NEAR.
+// With NEXT_PUBLIC_ZAMA_ENABLED, "My rank" (the connected wallet's place on the private ladder on
+// Sepolia: its encrypted rating, revealed only to it, and its public tier) sits above the tabs.
 // The tab is kept in the URL (?tab=alltime|maps|skills) for sharing; the season is the default.
 import { DEFAULTS } from '@skirm/shared';
 import { Tabs, fmt } from '@skirm/ui';
@@ -25,6 +27,7 @@ import type { PlayerLadderRow, Season, Standing } from '@/lib/api/types';
 import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
+import { ZamaLadderSlot } from '@/features/zama/ladder/ZamaLadderSlot';
 import s from './pvp.module.css';
 import { fmtCountdown, nearText, sumYocto, useNow } from './pvpUtil';
 import { ByMap, SkillsBoard } from './RankedBoards';
@@ -74,6 +77,7 @@ export function LeaderboardsScreen() {
   return (
     <div className={s.page} data-testid="screen-s14">
       <h1 className="app-h1">Leaderboards</h1>
+      <ZamaLadderSlot />
       <div className={s.tabsRow}>
         <div className={s.tabsGrow} data-testid="s14-tabs">
           <Tabs tabs={TABS} value={tab} onChange={(id) => setTab(id as Tab)} label="Leaderboard" />
