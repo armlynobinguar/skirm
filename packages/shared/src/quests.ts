@@ -38,6 +38,8 @@ export interface QuestMatch {
   tiers: string[];
   /** Items the player's crew delivered (its score). */
   delivered: number;
+  /** Items the rival crew delivered (secret missions' win margin); absent where not read. */
+  rivalDelivered?: number;
   /** Lines the player's crew had delivered (debrief talk.sent). */
   talkSent: number;
 }
