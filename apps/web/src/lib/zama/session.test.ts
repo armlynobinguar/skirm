@@ -148,8 +148,8 @@ describe('userDecrypt through the session', () => {
     const inst = fakeInstance();
     const signer = fakeSigner();
     const [contractA, contractB] = skirmContracts();
-    await expect(userDecrypt(inst, signer, [{ handle: H1, contractAddress: contractA! }])).resolves.toEqual([7n]);
-    await expect(userDecrypt(inst, signer, [{ handle: H1, contractAddress: contractB! }])).resolves.toEqual([7n]);
+    await expect(userDecrypt(inst as never, signer, [{ handle: H1, contractAddress: contractA! }])).resolves.toEqual([7n]);
+    await expect(userDecrypt(inst as never, signer, [{ handle: H1, contractAddress: contractB! }])).resolves.toEqual([7n]);
     expect(signer.signTypedData).toHaveBeenCalledTimes(1);
     expect(inst.userDecrypt).toHaveBeenCalledTimes(2);
     // Both requests carry the session's full contract list and keypair.
@@ -162,7 +162,7 @@ describe('userDecrypt through the session', () => {
     const inst = fakeInstance();
     await openDecryptSession(inst, fakeSigner(), ALICE, SEPOLIA);
     const signer = fakeSigner();
-    await userDecrypt(inst, signer, [{ handle: H1, contractAddress: CREDITS }]);
+    await userDecrypt(inst as never, signer, [{ handle: H1, contractAddress: CREDITS }]);
     expect(signer.signTypedData).not.toHaveBeenCalled();
   });
 });
