@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `PrivateLadder` | An encrypted rating ladder: each player's exact rating is a ciphertext only the player can decrypt, a simplified Elo moves it under FHE, and only a coarse tier (Bronze .. Master) goes public with a KMS proof. See below. |
 
 ## Setup
 
@@ -577,6 +578,41 @@ and it stays under the per-transaction limits (20M global HCU, 5M depth).
 senders. Payouts round down, and the remainder stays in the contract for good (see *Rounding remainder*). The close tick is enforced by the
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
+
+## PrivateLadder: draws
+
+> **Draw adjustment: in code, needs redeploy; the live contract ignores draws.** The PrivateLadder on
+> Sepolia (`0xD87047D0…E841`) predates it: a reported draw counts as a match and moves no rating.
+> The ABI only gains two constants (`STEP_DRAW`, `DRAW_SHIFT_BITS`), so the web and the servers work
+> with either contract. Redeploying (`DEPLOY_CONTRACTS=PrivateLadder`) starts a fresh ladder: every
+> player registers again and starts from a new dithered rating.
+
+Real Elo moves a draw's favourite down and the underdog up by K × (E − 0.5). Under FHE the
+higher-rated player gives `min(STEP_DRAW, gap / 16)` points (STEP_DRAW = 8) to the lower-rated one:
+`gap / 16` is a shift right, it stays within 2.5 points of the real Elo change up to a gap of 200,
+and the cap binds from a gap of 128. Which player is higher stays encrypted: `FHE.max`/`FHE.min`
+give the two ratings in order and two `FHE.select`s write them back, with no branch on a ciphertext.
+Players within 16 points (equal ones included) keep their ratings. The shift is at most a sixteenth
+of the gap, so the two ratings move toward each other without crossing and stay inside FLOOR ..
+CEILING. Both tiers are recomputed and opened for `revealTier`, as after a win. A forfeited or
+cancelled sealed match counts as played but is not a draw and moves no rating; a sealed match
+settled with `NO_SIDE` is a draw. The same rule in plain TypeScript is `ladderDraw` in
+`packages/shared/src/private-ladder.ts`.
+
+**Gas and HCU** (FHEVM mock, worst case in the suite; `npx hardhat test test/PrivateLadder.ts`
+prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `register` | 157,890 | 116,000 | 116,000 |
+| `report` (win/loss) | 800,060 | 2,346,416 | 1,118,032 |
+| `report` (draw) | 710,115 | 2,138,320 | 914,032 |
+| `report` (draw, from SkirmMatch) | 731,013 | 2,138,320 | 914,032 |
+| `revealTier` | 93,996 | 0 | 0 |
+| `isCloseMatch` | 173,501 | 442,000 | 297,000 |
+
+A draw costs a little less than a win (no encrypted dither, one fewer band compare) and stays well
+under the per-transaction limits (20M global HCU, 5M depth).
 
 ## Deploy to Sepolia
 

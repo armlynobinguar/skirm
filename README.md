@@ -66,6 +66,8 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `MatchPredictions` | [`0x683A95c91669b7e657323F8B74e616F647DB3359`](https://sepolia.etherscan.io/address/0x683A95c91669b7e657323F8B74e616F647DB3359) | [Sourcify](https://sourcify.dev/#/lookup/0x683A95c91669b7e657323F8B74e616F647DB3359) | Confidential spectator predictions with a hidden pool split ([predictions](docs/predictions.md)) |
 | `PrivateLadder` | [`0xD87047D054c09972e4807c35174FcB46AdCeE841`](https://sepolia.etherscan.io/address/0xD87047D054c09972e4807c35174FcB46AdCeE841) | [Sourcify](https://sourcify.dev/#/lookup/0xD87047D054c09972e4807c35174FcB46AdCeE841) | Encrypted ratings with a simplified Elo evaluated under FHE, public tiers only |
 
+**PrivateLadder draw adjustment: in code, needs redeploy; the live contract ignores draws.** On the main branch a draw moves the higher-rated player's hidden rating a few points toward the lower one ([details](packages/fhevm/README.md#privateladder-draws)); the deployed contract counts a draw as a match and changes no rating until it is redeployed (which starts a fresh ladder).
+
 ## How fairness works
 
 - **Sealed loadouts.** Each player submits its crew to `SkirmMatch` as encrypted inputs under one input proof; only the contract and that player can use them. Nothing opens until both have locked, then `reveal` + `finalizeReveal` open both at once, checked against the KMS proof. The second player can never counter the first.
@@ -75,7 +77,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 
 ## Test evidence
 
-**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 135 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
+**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 140 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
 
 | Test file | Tests |
 | --- | ---: |
@@ -86,7 +88,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `SkillAuction.ts` | 17 |
 | `BenchmarkSeeds.ts` | 15 |
 | `MatchPredictions.ts` | 19 |
-| `PrivateLadder.ts` | 16 |
+| `PrivateLadder.ts` | 21 |
 
 ## Play
 
