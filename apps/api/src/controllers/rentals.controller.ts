@@ -52,7 +52,14 @@ const RENTAL_STATUS: Record<RentalErrorCode, number> = {
   rpc_unavailable: 503,
 };
 
-const offerView = (o: RentalOfferRow) => ({ offerId: o.id, agentId: o.agentId, priceYocto: String(o.priceYocto), active: o.active });
+// A sealed (Zama) offer carries its AgentRentals offer id; its price is on chain, encrypted (0 here).
+const offerView = (o: RentalOfferRow) => ({
+  offerId: o.id,
+  agentId: o.agentId,
+  priceYocto: String(o.priceYocto),
+  active: o.active,
+  chainOfferId: o.chainOfferId ?? null,
+});
 const passView = (r: RentalRow) => ({
   rentalId: r.id,
   offerId: r.offerId,
@@ -118,6 +125,9 @@ export class RentalsController {
     const account = mustAccount(acc);
     const oid = idOr404(offerId, id, 'rental offer');
     const parsed = parse(rentBody, body);
+    // A sealed offer is paid on chain in cSKIRM (POST /zama/rentals/passes); its price here is 0.
+    if ((await this.deps.repos.rentals.getOffer(oid))?.chainOfferId)
+      throw new ApiError(409, 'sealed_offer', 'this agent is rented in cSKIRM on Sepolia');
     if ('credits' in parsed) return this.rentWithCredits(account, oid, parsed.key);
     if ('agentAccount' in parsed) {
       const paid = await payRentFromAgentAccount(this.deps, account, oid, parsed.agentAccount);
