@@ -118,7 +118,7 @@ export function CSkirmBalance() {
   const onSepolia = conn?.chainId === zamaConfig.chainId;
 
   return (
-    <section aria-labelledby="zama-cskirm" className={s.card} data-testid="zama-cskirm">
+    <section aria-labelledby="zama-cskirm" className={s.card} data-testid="zama-cskirm" data-tour="cskirm">
       <div className={s.head}>
         <h2 id="zama-cskirm" className={s.h2}>
           Confidential credits

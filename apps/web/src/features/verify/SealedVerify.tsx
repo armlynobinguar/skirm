@@ -111,7 +111,7 @@ function FixtureVerify({ tamper }: { tamper: FixtureTamper | null }) {
   const f = sealedFixture(tamper);
   const report = buildSealedReport(f.log.log, f.chain, { rosters: f.rosters });
   return (
-    <section className={`sk-panel ${s.panel}`} aria-label="Verify a sealed round (fixture)" data-testid="sealed-verify" data-fixture>
+    <section className={`sk-panel ${s.panel}`} aria-label="Verify a sealed round (fixture)" data-testid="sealed-verify" data-tour="sealed-verify" data-fixture>
       <Kicker />
       <p className={s.fixture} data-testid="sealed-fixture-label">
         <b>Fixture, not a live match.</b> A round played through the real engine with the SkirmMatch record it would leave on Sepolia, so the checks can be seen before the contracts are deployed. Transaction hashes are placeholders and link nowhere. {tamper ? `Tampered: ${tamper}.` : 'Honest round.'}
@@ -164,7 +164,7 @@ export function SealedResult({ report, contract }: { report: SealedReport; contr
       </div>
       <ol className={s.sealedChecks} aria-label="Every check">
         {report.checks.map((c) => (
-          <li key={c.id} data-state={c.state} data-testid={`sealed-check-${c.id}`}>
+          <li key={c.id} data-state={c.state} data-testid={`sealed-check-${c.id}`} data-tour={`sealed-check-${c.id}`}>
             <span className={s.sealedMark} role="img" aria-label={MARK_LABEL[c.state]}>
               {MARK[c.state]}
             </span>
