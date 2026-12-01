@@ -33,7 +33,7 @@ export interface LadderPlayer {
 export interface LadderOperator {
   player(address: string): Promise<LadderPlayer>;
   reported(matchId: string): Promise<boolean>;
-  /** Sends report and waits for it (`winner` null: a draw, which moves nothing); returns the tx hash. */
+  /** Sends report and waits for it (`winner` null: a draw; the deployed contract ignores it, the redeployed one moves both ratings toward each other); returns the tx hash. */
   report(matchId: string, a: string, b: string, winner: 'A' | 'B' | null): Promise<string>;
   /** Public-decrypts `address`'s pending tier and sends revealTier with the KMS proof; returns the tier. */
   revealTier(address: string): Promise<number>;
