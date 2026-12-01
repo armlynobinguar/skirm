@@ -1210,6 +1210,17 @@ export const tournaments = pgTable(
     talk: text('talk').notNull().default('any'),
     crewSize: integer('crew_size').notNull().default(3),
     prizePool: integer('prize_pool').notNull().default(0),
+    /**
+     * Sealed seeding on Sepolia (packages/fhevm SealedTournament.sol): the bracket comes from an
+     * FHE-random seed drawn on chain once the field is full, and entry and prizes are in cSKIRM.
+     */
+    sealed: boolean('sealed').notNull().default(false),
+    /** A sealed tournament's entry fee in whole cSKIRM (paid on chain; 0: free). */
+    entryFee: integer('entry_fee').notNull().default(0),
+    /** The revealed on-chain seed (uint64, decimal) once the bracket is seeded. */
+    chainSeed: text('chain_seed'),
+    /** The finalizeSeed transaction that verified the seed's KMS proof. */
+    chainSeedTx: text('chain_seed_tx'),
     /** open (taking players) | running | done | cancelled. */
     status: text('status').notNull().default('open'),
     championId: text('champion_id').references(() => accounts.id),
@@ -1224,6 +1235,7 @@ export const tournaments = pgTable(
     check('tournaments_talk_ck', sql`${t.talk} in ('any', 'quiet', 'standard', 'open')`),
     check('tournaments_crew_ck', sql`${t.crewSize} between 1 and 3`),
     check('tournaments_pool_ck', sql`${t.prizePool} >= 0`),
+    check('tournaments_entry_fee_ck', sql`${t.entryFee} >= 0`),
   ],
 );
 
@@ -1244,6 +1256,10 @@ export const tournamentEntries = pgTable(
     /** 1 champion, 2 runner-up, 3 semi-final losers, 5 quarter-final losers, …; null while in. */
     place: integer('place'),
     prize: integer('prize').notNull().default(0),
+    /** A sealed tournament's seat: the address that registered on chain (lower case). */
+    evmAddress: text('evm_address'),
+    /** A sealed tournament's entry arrived in full (from the on-chain reveal); null before / unsealed. */
+    paid: boolean('paid'),
     joinedAt: ts('joined_at').notNull().defaultNow(),
   },
   (t) => [

@@ -477,5 +477,20 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
     "sql": [
       "-- Supabase serves the public schema through its Data API (PostgREST) as the anon and authenticated\n-- roles, and by default grants them every table the postgres role creates there. With the public\n-- anon key, that would be read and write access to every skirm table. skirm never uses the Data\n-- API (its services connect to Postgres as the tables' owner), so take those grants away, now and\n-- for tables later migrations create. A no-op where the roles don't exist (local Docker, PGlite,\n-- Cloud SQL). docs/deploy.md, Database: also turn the Data API off in the Supabase dashboard.\nDO $$\nBEGIN\n  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')\n     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN\n    REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;\n    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;\n    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;\n    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;\n  END IF;\nEND\n$$;\n"
     ]
+  },
+  {
+    "tag": "0029_sealed_tournaments",
+    "folderMillis": 1796110075980,
+    "bps": true,
+    "hash": "9198a963ac965625b1dbc25be3536494eea1665749c045ee40be132a4acdca57",
+    "sql": [
+      "ALTER TABLE \"tournament_entries\" ADD COLUMN \"evm_address\" text;",
+      "\nALTER TABLE \"tournament_entries\" ADD COLUMN \"paid\" boolean;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"sealed\" boolean DEFAULT false NOT NULL;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"entry_fee\" integer DEFAULT 0 NOT NULL;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"chain_seed\" text;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"chain_seed_tx\" text;",
+      "\nALTER TABLE \"tournaments\" ADD CONSTRAINT \"tournaments_entry_fee_ck\" CHECK (\"tournaments\".\"entry_fee\" >= 0);"
+    ]
   }
 ];

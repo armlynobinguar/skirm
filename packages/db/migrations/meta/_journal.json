@@ -204,6 +204,13 @@
       "when": 1795760437642,
       "tag": "0028_supabase_api_roles",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796110075980,
+      "tag": "0029_sealed_tournaments",
+      "breakpoints": true
     }
   ]
 }
