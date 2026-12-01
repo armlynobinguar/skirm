@@ -477,5 +477,18 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
     "sql": [
       "-- Supabase serves the public schema through its Data API (PostgREST) as the anon and authenticated\n-- roles, and by default grants them every table the postgres role creates there. With the public\n-- anon key, that would be read and write access to every skirm table. skirm never uses the Data\n-- API (its services connect to Postgres as the tables' owner), so take those grants away, now and\n-- for tables later migrations create. A no-op where the roles don't exist (local Docker, PGlite,\n-- Cloud SQL). docs/deploy.md, Database: also turn the Data API off in the Supabase dashboard.\nDO $$\nBEGIN\n  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')\n     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN\n    REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;\n    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;\n    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;\n    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;\n  END IF;\nEND\n$$;\n"
     ]
+  },
+  {
+    "tag": "0029_zama_rentals",
+    "folderMillis": 1796107661923,
+    "bps": true,
+    "hash": "fc35418ebc667b11d35a8b6544c66874e0a5841083530cbb7d24d4c5459cc0d6",
+    "sql": [
+      "ALTER TABLE \"rental_offers\" DROP CONSTRAINT \"rental_offers_price_ck\";",
+      "\nALTER TABLE \"rental_offers\" ADD COLUMN \"contract_address\" text;",
+      "\nALTER TABLE \"rental_offers\" ADD COLUMN \"chain_offer_id\" text;",
+      "\nCREATE UNIQUE INDEX \"rental_offers_chain_uq\" ON \"rental_offers\" USING btree (\"contract_address\",\"chain_offer_id\") WHERE \"rental_offers\".\"chain_offer_id\" is not null;",
+      "\nALTER TABLE \"rental_offers\" ADD CONSTRAINT \"rental_offers_price_ck\" CHECK (\"rental_offers\".\"price_yocto\" > 0 or \"rental_offers\".\"chain_offer_id\" is not null);"
+    ]
   }
 ];
