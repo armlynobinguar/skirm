@@ -6,11 +6,12 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,SealedDraft; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
- * spectator predictions, or `PrivateLadder` to add the encrypted rating ladder), CREDITS_OWNER (defaults to the
+ * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, or `SealedDraft` to add
+ * the sealed draft, which takes no constructor arguments and is not deployed yet), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
  *
@@ -116,6 +117,8 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
         window,
       ];
     }
+    case "SealedDraft":
+      return [];
   }
 }
 
