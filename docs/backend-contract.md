@@ -34,12 +34,13 @@ The single reference for `apps/api`, `apps/worker`, `apps/realtime` and `apps/we
 | `SKILL_KEK` | unset → `SKILL_KEK_KMS`, else the dev key | base64 32-byte local key-encryption key. When set it seals new skill versions; rows it sealed open only while it is set |
 | `SKILL_KEK_KMS` | unset | Cloud KMS key `projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/skill-prompt-kek` (ADC). Seals data keys when `SKILL_KEK` is unset and always opens rows it sealed (`key_id` `gcp-kms:<name>`); unwrapped keys are cached (LRU 256, 5 min). `NODE_ENV=production` with the dev key and no KMS logs a warning but starts |
 | `NEAR_ENABLED` | unset (off) | `1`/`true` turns the legacy integration back on; off, every legacy chain adapter is a Noop and nothing is written to it. Its variables are listed in [legacy-near/backend-contract.md](legacy-near/backend-contract.md) |
-| `ZAMA_ENABLED` | unset (off) | api, worker, realtime: the Zama Protocol features (packages/fhevm on Sepolia): sealed loadouts and stakes, sealed auctions, benchmark seeds drawn on chain, sealed predictions, the private ladder |
+| `ZAMA_ENABLED` | unset (off) | api, worker, realtime: the Zama Protocol features (packages/fhevm on Sepolia): sealed loadouts and stakes, sealed auctions, benchmark seeds drawn on chain, sealed predictions, the private ladder, secret missions |
 | `SEPOLIA_RPC_URL` | `https://ethereum-sepolia-rpc.publicnode.com` | the Sepolia JSON-RPC endpoint the server reads and writes the FHEVM contracts through |
-| `ZAMA_OPERATOR_PRIVATE_KEY` | unset | the operator key (the deploy's `MATCH_OPERATOR`, `BENCHMARK_OPERATOR`, `PREDICTIONS_OPERATOR`): settles sealed matches, commits benchmark seeds, runs prediction markets and reports to the private ladder. Without it the server only reads the chain. Never commit it |
-| `ZAMA_MATCH_ADDRESS` / `ZAMA_AUCTION_ADDRESS` / `ZAMA_BENCHMARK_ADDRESS` / `ZAMA_PREDICTIONS_ADDRESS` / `ZAMA_LADDER_ADDRESS` | `packages/fhevm/deployments/sepolia.json` | override a contract address |
+| `ZAMA_OPERATOR_PRIVATE_KEY` | unset | the operator key (the deploy's `MATCH_OPERATOR`, `BENCHMARK_OPERATOR`, `PREDICTIONS_OPERATOR`): settles sealed matches, commits benchmark seeds, runs prediction markets, reports to the private ladder and opens and feeds the secret missions. Without it the server only reads the chain. Never commit it |
+| `ZAMA_MATCH_ADDRESS` / `ZAMA_AUCTION_ADDRESS` / `ZAMA_BENCHMARK_ADDRESS` / `ZAMA_PREDICTIONS_ADDRESS` / `ZAMA_LADDER_ADDRESS` / `ZAMA_MISSIONS_ADDRESS` (SecretMissions, not deployed yet) | `packages/fhevm/deployments/sepolia.json` | override a contract address |
 | `ZAMA_RELAYER_URL` | the SDK's Sepolia relayer | the Zama relayer the worker user-decrypts through |
 | `ZAMA_AUCTION_POLL_MS` | `30000` | worker: how often it polls registered sealed auctions |
+| `ZAMA_MISSIONS_POLL_MS` | `300000` | worker: how often it opens today's secret mission and reveals yesterday's (at least 30000) |
 | `ZAMA_LADDER_MATCHMAKING`, `ZAMA_LADDER_CHECK_TIMEOUT_MS` | off | realtime: `1` asks the private ladder `isCloseMatch` before two linked, registered ranked searches pair, waiting at most the timeout before pairing without it |
 | `API_PORT` / `REALTIME_PORT` | `4000` / `4001` | |
 | `PUBLIC_API_URL` / `PUBLIC_WS_URL` | `http://localhost:4000` / `ws://localhost:4001/ws` | web (inlined at build time) |

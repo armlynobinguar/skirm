@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `SecretMissions` (not deployed yet) | Daily missions with a hidden target: the type is public, N is drawn on chain with FHE randomness, each ranked match is checked under FHE into a per-player encrypted flag, and N plus the completion count open with a KMS proof at day end. See below. |
 
 ## Setup
 
@@ -578,6 +579,65 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## SecretMissions: daily missions with a hidden target (not deployed yet)
+
+> **Not deployed yet.** `SecretMissions` is tested on the FHEVM mock only; its address in
+> `deployments/sepolia.json` / `generated/index.ts` is `null` until the user deploys it
+> (`DEPLOY_CONTRACTS=SecretMissions`, see *Deploy to Sepolia*). Until then the server and the web leave it off.
+
+Each UTC day has one mission. Its **type** is public ("deliver the goal in at most N rounds"); its
+**target N** is a ciphertext nobody can read: not the players, not the game server that runs it,
+not the deployer. Every ranked match is checked against N under FHE; each player keeps an encrypted
+"completed" flag only they can decrypt; and once the day is over N and the number of players who
+completed it are revealed, with a KMS proof, by anyone.
+
+**Why N is drawn on chain.** If the server picked N it would know it, and the same server submits
+the metrics, so it could leak N or steer who completes. `setMission(kind)` draws
+`N = min + FHE.randEuint16(span)` in the opening transaction; only the contract holds ACL access to
+it, and one mission per day means the draw cannot be re-rolled. The operator chooses the type (a
+fixed rotation in the worker, `secretMissionKindForDay`), never the number.
+
+**Mission types** (`kind`, as `SECRET_MISSIONS` in `packages/shared/src/secret-missions.ts`). They use
+what a stored ranked match row already holds (packages/engine v2 `MatchResult` plus the debrief's
+talk count), so the reward check after the reveal recomputes them from the database:
+
+| kind | Text | Metric (on a win; anything else is `NOT_MET` = 65535) | Check | N |
+| --- | --- | --- | --- | --- |
+| 0 `goal_rounds` | Deliver the goal in at most N rounds | `ticks` of a goal win | `metric <= N` | 60 .. 123 (ranked plays 150) |
+| 1 `quiet_win` | Win a match sending at most N lines of talk | the crew's team lines sent | `metric <= N` | 2 .. 17 |
+| 2 `win_margin` | Win by exactly N delivered | own score minus the rival's | `metric == N` | 1 .. 2 |
+
+| Call | Who | What |
+| --- | --- | --- |
+| `setMission(kind)` | operator, once per day | Opens today's mission (`today() = block.timestamp / 1 day`) and draws N; `MissionSet(day, kind, targetHandle)`. |
+| `submit(day, matchKey, player, metric, proof)` | operator | `day` must be today (a match that ended before midnight is dropped after it). The metric is an `externalEuint16` the server encrypts with the relayer SDK, bound to (contract, operator). `met = metric <= N` (or `==`), `flag = flag OR met`, the encrypted count goes up on the first completion only. The flag is ACL'd to `player` (and the contract). Once per (match, player). `Submitted(day, player, matchKey, flagHandle)`. |
+| `requestReveal(day)` | anyone, after the day ends | `makePubliclyDecryptable` on N and the count; `RevealRequested(day, handles)`. |
+| `finalizeReveal(day, clear, proof)` | anyone | `FHE.checkSignatures` on `revealHandles(day)`, stores `target` and `completions`; `MissionRevealed`. A forged value reverts. |
+| `completedHandle(day, player)` | view | The player's flag; the web user-decrypts it ("Check my progress 🔒"). |
+
+**What leaks, what does not.** The first completion makes nothing public: the count is a
+ciphertext until the day ends. Every ranked match is submitted (losses as `NOT_MET`), so who was
+submitted says nothing about who won. A player learns one bit per match ("am I done?"), which is the
+game. Known limit: the operator could submit metrics for an address it controls and decrypt that
+flag to narrow N down; every submission is a public `Submitted` event, so such probing is visible on
+chain, and it can neither change N nor read anyone else's flag.
+
+**Game flow.** The worker (`ZAMA_MISSIONS_POLL_MS`, 5 min) opens today's mission and reveals
+yesterday's (`requestReveal` + public decryption + `finalizeReveal`). After each stored ranked match,
+realtime submits the metric of every player who queued with a linked EVM address, through the
+operator queue. The api serves `GET /zama/secret-mission` and `POST /zama/secret-mission/claim`: once
+N is public it recomputes the player's ranked matches of that day and pays the daily quest reward
+(10 credits, the quest claim path, once per day). The home hub shows the card.
+
+Gas and HCU on the FHEVM mock (worst case in `test/SecretMissions.ts`):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `setMission` (randEuint16 bounded, add) | 207,665 | 116,032 | 116,000 |
+| `submit` (fromExternal, le/eq, and/not/or, add) | 313,725 | 257,034 | 233,032 |
+| `requestReveal` | 102,356 | 0 | 0 |
+| `finalizeReveal` (checks the KMS proof) | 97,525 | 0 | 0 |
+
 ## Deploy to Sepolia
 
 ```bash
@@ -589,7 +649,8 @@ This deploys `ConfidentialSkirmCredits`, `SkirmMatch`, `FogSkirm`, `SkillAuction
 an already deployed token, `DEPLOY_CONTRACTS=FogSkirm` to add Fog Skirm, which takes no constructor
 arguments, `DEPLOY_CONTRACTS=SkillAuction` to add the sealed skill auctions, or
 `DEPLOY_CONTRACTS=BenchmarkSeeds` to add the on-chain benchmark seeds, or
-`DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions), records them in
+`DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions, or `DEPLOY_CONTRACTS=SecretMissions`
+to add the secret missions, not deployed yet), records them in
 `deployments/sepolia.json` (address, tx, block, constructor args; merged with what is already
 there) and regenerates `generated/index.ts`. Commit both files so the web and realtime pick up the
 addresses.
@@ -619,7 +680,12 @@ none: every market then takes the operator's result), `PREDICTIONS_OPERATOR` (de
 `ZAMA_OPERATOR_PRIVATE_KEY`), `TREASURY` and `PREDICTIONS_FEE_BPS` (fee on the winnings, at most
 1000; default `FEE_BPS`, else 0). Deploy it after SkirmMatch so it reads the right one. Realtime uses
 it with `ZAMA_ENABLED=1` and the key set; `ZAMA_PREDICTIONS_ADDRESS` /
-`NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS` override the address. To verify:
+`NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS` override the address.
+
+SecretMissions' constructor (not deployed yet) is `(operator)`: `MISSIONS_OPERATOR` (default
+`MATCH_OPERATOR`, else the deployer; the worker and realtime sign with that account's key as
+`ZAMA_OPERATOR_PRIVATE_KEY`). Its targets are drawn on chain, so it takes nothing else.
+`ZAMA_MISSIONS_ADDRESS` / `NEXT_PUBLIC_ZAMA_MISSIONS_ADDRESS` override the address. To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -628,6 +694,7 @@ npx hardhat verify --network sepolia <fogAddress>
 npx hardhat verify --network sepolia <auctionAddress> <creditsAddress> <treasury> <feeBps>
 npx hardhat verify --network sepolia <benchmarkSeedsAddress> <operator> <revealWindow>
 npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matchAddress> <operator> <treasury> <feeBps>
+npx hardhat verify --network sepolia <secretMissionsAddress> <operator>   # once deployed
 ```
 
 ## Address + ABI export
