@@ -279,6 +279,9 @@ A **lobby** is a private match between two players: the host picks the map, diff
 | POST | `/tournaments` | `{ name (≤ 40), size: 4\|8\|16, mapId, difficulty?, talk?, crewSize?, prizePool? (paid credits, ≤ 100,000), join? (default true) }` | `TournamentDetail`. `402 insufficient_credits` (`need`, `have`) when the paid balance is short |
 | GET | `/tournaments/:id` | | `TournamentDetail` (public): the summary plus `rounds`, `entries: {account, seed, elo, place, prize}[]`, `matches: {lobbyId, code, round, slot, hostId, guestId, status, matchId, winnerId}[]` and, signed in, `you: {joined, creator, place, prize, lobbyId}` (`lobbyId`: the bracket match to play now) |
 | POST | `/tournaments/:id/join` · `/leave` · `/cancel` | | `TournamentDetail`. Join and leave while open (`409 not_open`, `tournament_full`); the last place starts the bracket. Cancel: the creator (`403`), while open; the pool comes back |
+| POST | `/tournaments` (sealed) | `{ …, sealed: true, entryFee (whole cSKIRM, ≤ 100,000) }` | Sealed seeding on Sepolia (packages/fhevm `SealedTournament`, ZAMA_ENABLED and the operator key; else `404 sealed_disabled`): created on chain by the operator, no credits pool (`422 sealed_prize_pool`), the creator is not seated. The detail adds `sealed`, `entryFee`, `chainSeed`, `chainSeedTx`, `chain: { contract, key }` and per entry `evmAddress`, `paid` |
+| POST | `/tournaments/:id/join` (sealed) | | The caller's linked EVM address must hold a seat on chain (`422 evm_link_required`, `not_registered`; `409 seat_taken`); leaving is refused (`409 sealed_seat`). The last seat starts the seed draw in the background |
+| POST | `/tournaments/:id/seed` | | Sealed (`409 not_sealed`): draws the seed on chain, reveals it with its KMS proof, starts the bracket in the contract's order and records decided results; waits for it (`503 chain_unavailable` when it could not). `GET /tournaments/:id` also nudges that sync (at most every 20 s) |
 
 ### Onboarding
 

@@ -21,6 +21,7 @@ import type {
   SafePostResult,
   RentalVerifier,
   MarketTxVerifier,
+  SealedTournamentOperator,
   Minter,
   OwnershipReader,
   ServerConfig,
@@ -118,6 +119,12 @@ export interface ApiDeps {
    * registers. Absent: the /zama/auctions routes answer 404 (the EVM address link still works).
    */
   auctions?: AuctionReader;
+  /**
+   * Sealed tournament seeding on Sepolia (ZAMA_ENABLED, SealedTournament deployed, the operator key
+   * set): creates sealed tournaments on chain, draws their seed and records their results. Absent:
+   * a sealed tournament is refused with 404 `sealed_disabled`.
+   */
+  sealedTournaments?: SealedTournamentOperator;
   /** Benchmarks queued at mint and buyers' trials (the worker plays them). */
   benchmarkQueue: BenchmarkQueue;
   /** Daily model spend for GET /ops/stats (absent: the route reports it as unavailable). */
