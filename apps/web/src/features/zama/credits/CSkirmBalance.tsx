@@ -3,7 +3,8 @@
 //
 // The balance is an ERC-7984 ciphertext on Sepolia: the page only ever sees its handle until the
 // holder presses Reveal, signs an EIP-712 user-decrypt request and the Zama KMS re-encrypts it to a
-// key that lives in this tab. "Get test credits" calls the token's rate-limited faucet.
+// key that lives in this tab. "Share 🔒" shows this one balance to one address (disclosure.ts).
+// "Get test credits" calls the token's rate-limited faucet.
 import { Button, Icon } from '@skirm/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
@@ -13,6 +14,7 @@ import { connectEvmWallet, restoreEvmWallet, type EvmConnection } from '@/lib/za
 import { claimFaucet, creditsAddress, formatWait, readBalanceHandle, readFaucet, shortAddress, type FaucetStatus } from './credits';
 import s from './credits.module.css';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { ShareValue } from '@/features/zama/disclosure/ShareValue';
 
 type Busy = null | 'connect' | 'reveal' | 'faucet';
 
@@ -158,7 +160,7 @@ export function CSkirmBalance() {
             <span className={s.unit}>cSKIRM</span>
           </div>
           <p className={s.note}>
-            Encrypted on chain. Only <span className={s.mono}>{shortAddress(conn.address)}</span> can decrypt it.
+            Encrypted on chain. Only <span className={s.mono}>{shortAddress(conn.address)}</span> and anyone you share it with can decrypt it.
           </p>
           <WhoCanSee topic="credits" />
           <div className={s.actions}>
@@ -171,6 +173,9 @@ export function CSkirmBalance() {
                 Hide
               </Button>
             )}
+            <ShareValue
+              value={handle && !isZeroHandle(handle) ? { kind: 'balance', owner: conn.address, handle, contract: creditsAddress() } : null}
+            />
             <Button
               size="sm"
               variant="primary"

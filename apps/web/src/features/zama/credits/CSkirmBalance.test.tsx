@@ -61,6 +61,8 @@ describe('CSkirmBalance', () => {
     expect(m.userDecryptUint).toHaveBeenCalledWith({}, {}, { handle: HANDLE, contractAddress: TOKEN });
     await userEvent.click(screen.getByTestId('zama-hide'));
     expect(screen.getByTestId('zama-cskirm-balance')).toHaveTextContent('••••••');
+    // Share 🔒 sits next to Reveal and covers this balance handle.
+    expect(screen.getByTestId('zama-share-open')).toBeEnabled();
   });
 
   it('claims the faucet and re-reads the new handle', async () => {
