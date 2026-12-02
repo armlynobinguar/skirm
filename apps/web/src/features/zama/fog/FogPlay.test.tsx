@@ -1,6 +1,6 @@
 // The Fog Skirm screen against a fake FogSkirm: the board, a move, publishing a round, the lobby and
 // the game-over verification. The relayer SDK is never loaded (the instance is a stub).
-import { FOG_NO_TILE, fogTile, replayFogGame } from '@skirm/shared';
+import { BlockFloor, FOG_NO_TILE, fogTile, replayFogGame } from '@skirm/shared';
 import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -106,6 +106,32 @@ describe('FogPlay', () => {
     expect(m.encryptU8s).toHaveBeenCalledWith(expect.anything(), CONTRACT, ME, [3]); // south: row + 1
     await waitFor(() => expect(screen.getByTestId('fog-status')).toHaveTextContent(/Your move is sealed/));
     expect(screen.getByTestId('fog-tile-12')).toBeDisabled();
+  });
+
+  it('reads the header back at the move’s block, waiting out a node that has not seen it', async () => {
+    const state = { game: header() };
+    const floor = new BlockFloor();
+    let lagged = false;
+    const api = fakeApi(state, {
+      floor,
+      move: vi.fn(async () => {
+        state.game = { ...state.game, moved: [true, false] };
+        floor.note({ blockNumber: 50 });
+      }),
+      read: vi.fn(async (_id: bigint, tag?: number) => {
+        // The first node asked has not seen the move's block yet.
+        if (tag === 50 && !lagged) {
+          lagged = true;
+          throw new Error('could not coalesce error (error={ "code": -32000, "message": "header not found" })');
+        }
+        return state.game;
+      }),
+    });
+    renderPlay(api);
+    await userEvent.click(await screen.findByTestId('fog-tile-12'));
+    await waitFor(() => expect(screen.getByTestId('fog-status')).toHaveTextContent(/Your move is sealed/));
+    await waitFor(() => expect((api.read as ReturnType<typeof vi.fn>).mock.calls.filter((c) => c[1] === 50)).toHaveLength(2), { timeout: 5_000 });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('publishes a resolved round with the KMS proof when both moves are in', async () => {

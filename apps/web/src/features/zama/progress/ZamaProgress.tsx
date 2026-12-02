@@ -1,6 +1,7 @@
 'use client';
 // What a confidential action is waiting for, on every screen: Encrypting → Signing → Confirming →
-// Decrypting, with a "Try again" when the Zama relayer keeps failing. Driven by lib/zama/steps.
+// Decrypting, with a "Try again" when the Zama relayer keeps failing, and "Waiting for the network…"
+// while a lagging Sepolia node catches up with the last transaction. Driven by lib/zama/steps.
 import { Button } from '@skirm/ui';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { ZAMA_STEPS, zamaProgress, type ZamaStep } from '@/lib/zama/steps';
@@ -26,7 +27,7 @@ export function ZamaProgress() {
     return () => clearInterval(t);
   }, [step]);
 
-  if (!step && !p.done.length) return null;
+  if (!step && !p.done.length && !p.syncing) return null;
   return (
     <aside className={`sk-panel ${s.panel}`} data-testid="zama-progress" aria-label="Confidential action">
       <ol className={s.steps}>
@@ -52,6 +53,11 @@ export function ZamaProgress() {
             </Button>
           </div>
         </div>
+      ) : p.syncing ? (
+        <p className={s.hint} data-testid="zama-progress-syncing">
+          <span aria-live="polite">Waiting for the network… a Sepolia node is catching up with the last block.</span>
+          {seconds >= 5 ? <span className={s.time}> {seconds}s</span> : null}
+        </p>
       ) : step ? (
         <p className={s.hint}>
           <span aria-live="polite">{p.retry ? `The Zama relayer did not answer, trying again (${p.retry})…` : HINT[step]}</span>
