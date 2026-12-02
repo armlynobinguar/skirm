@@ -206,6 +206,13 @@
       "breakpoints": true
     },
     {
+      "idx": 29,
+      "version": "7",
+      "when": 1796106861380,
+      "tag": "0029_zama_drips",
+      "breakpoints": true
+    },
+    {
       "idx": 30,
       "version": "7",
       "when": 1796110075980,

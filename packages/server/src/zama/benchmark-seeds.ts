@@ -14,8 +14,9 @@
 // sepolia.json, via @skirm/fhevm/generated), ZAMA_RELAYER_URL (default: the SDK's Sepolia relayer).
 // The key is never logged.
 import { BenchmarkSeedsAbi, sepolia } from '@skirm/fhevm/generated';
-import { benchmarkSeedStatus, resultsHashPreimage, retryRead, withFreshKmsProof, type BenchmarkSeedStatus } from '@skirm/shared';
+import { BlockFloor, benchmarkSeedStatus, readAtBlock, resultsHashPreimage, withFreshKmsProof, type BenchmarkSeedStatus } from '@skirm/shared';
 import { Contract, JsonRpcProvider, Wallet, keccak256 } from 'ethers';
+import { sendFresh } from './operator-queue';
 import { OPERATOR_KEY_RE } from './settlement';
 import { zamaServerConfig, type ZamaServerConfig } from './sealed-match';
 
@@ -36,7 +37,8 @@ export interface ChainBenchmark {
 export interface BenchmarkSeeder {
   /** The contract address (lower-case). */
   readonly address: string;
-  read(skillRef: string): Promise<ChainBenchmark>;
+  /** At `blockTag` (a receipt's block) when given: a read right after a transaction reflects it. */
+  read(skillRef: string, blockTag?: number): Promise<ChainBenchmark>;
   /** Sends commit and waits for it; returns the tx hash. */
   commit(skillRef: string, promptHash: string): Promise<string>;
   /** User-decrypts the sealed seed as the operator (throws while the relayer is not ready yet). */
@@ -45,6 +47,8 @@ export interface BenchmarkSeeder {
   publish(skillRef: string, resultsHash: string, scoreBps: number): Promise<string>;
   /** Public-decrypts the opened seed and sends finalize with the KMS proof; returns the tx hash and seed. */
   finalize(skillRef: string, seedHandle: string): Promise<{ txHash: string; seed: bigint }>;
+  /** The block of the seeder's latest transaction (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
 }
 
 /** getBenchmark's tuple and the handle as ChainBenchmark (exported for tests). */
@@ -113,8 +117,8 @@ type Tx = { hash: string; wait(): Promise<unknown> };
 
 /** The contract calls the seeder needs (an ethers Contract bound to the operator wallet, or a fake). */
 export interface SeedsContract {
-  getBenchmark(skillRef: string): Promise<{ promptHash: string; status: bigint; forced: boolean; scoreBps: bigint; resultsHash: string; seed: bigint }>;
-  seedHandle(skillRef: string): Promise<string>;
+  getBenchmark(skillRef: string, blockTag?: number): Promise<{ promptHash: string; status: bigint; forced: boolean; scoreBps: bigint; resultsHash: string; seed: bigint }>;
+  seedHandle(skillRef: string, blockTag?: number): Promise<string>;
   commit(skillRef: string, promptHash: string): Promise<Tx>;
   publish(skillRef: string, resultsHash: string, scoreBps: number): Promise<Tx>;
   finalize(skillRef: string, clear: string, proof: string): Promise<Tx>;
@@ -129,6 +133,7 @@ export interface OperatorSigner {
 /** BenchmarkSeeds as the operator: ethers for transactions, the relayer for decryption. */
 export class ContractBenchmarkSeeder implements BenchmarkSeeder {
   readonly address: string;
+  readonly floor = new BlockFloor();
 
   constructor(
     address: string,
@@ -139,15 +144,14 @@ export class ContractBenchmarkSeeder implements BenchmarkSeeder {
     this.address = address.toLowerCase();
   }
 
-  async read(skillRef: string): Promise<ChainBenchmark> {
-    const [b, handle] = await Promise.all([retryRead(() => this.contract.getBenchmark(skillRef)), retryRead(() => this.contract.seedHandle(skillRef))]);
+  async read(skillRef: string, blockTag?: number): Promise<ChainBenchmark> {
+    // Both at the same block, so the status and the handle always belong together.
+    const [b, handle] = await readAtBlock((t) => Promise.all([this.contract.getBenchmark(skillRef, t), this.contract.seedHandle(skillRef, t)]), blockTag);
     return parseChainBenchmark(b, handle);
   }
 
   async commit(skillRef: string, promptHash: string): Promise<string> {
-    const tx = await this.contract.commit(skillRef, promptHashBytes32(promptHash));
-    await tx.wait();
-    return tx.hash;
+    return (await sendFresh(() => this.contract.commit(skillRef, promptHashBytes32(promptHash)), this.floor)).hash;
   }
 
   async decryptSeed(seedHandle: string): Promise<bigint> {
@@ -175,9 +179,7 @@ export class ContractBenchmarkSeeder implements BenchmarkSeeder {
   }
 
   async publish(skillRef: string, resultsHash: string, scoreBps: number): Promise<string> {
-    const tx = await this.contract.publish(skillRef, resultsHash, scoreBps);
-    await tx.wait();
-    return tx.hash;
+    return (await sendFresh(() => this.contract.publish(skillRef, resultsHash, scoreBps), this.floor)).hash;
   }
 
   async finalize(skillRef: string, seedHandle: string): Promise<{ txHash: string; seed: bigint }> {
@@ -186,9 +188,9 @@ export class ContractBenchmarkSeeder implements BenchmarkSeeder {
     return withFreshKmsProof(
       () => sdk.publicDecrypt([seedHandle]),
       async (res) => {
-        const tx = await this.contract.finalize(skillRef, res.abiEncodedClearValues, res.decryptionProof);
-        await tx.wait();
-        return { txHash: tx.hash, seed: clearValue(res.clearValues, seedHandle) };
+        // A node behind the publish still says Committed: the estimate reverts WrongStatus and is retried.
+        const { hash } = await sendFresh(() => this.contract.finalize(skillRef, res.abiEncodedClearValues, res.decryptionProof), this.floor);
+        return { txHash: hash, seed: clearValue(res.clearValues, seedHandle) };
       },
     );
   }
@@ -250,9 +252,10 @@ export function createBenchmarkSeeder(
   const wallet = new Wallet(key.startsWith('0x') ? key : `0x${key}`, new JsonRpcProvider(cfg.rpcUrl, sepolia.chainId, { staticNetwork: true }));
   const c = new Contract(address, BenchmarkSeedsAbi, wallet);
   const fn = (name: string) => c.getFunction(name);
+  const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
   const contract: SeedsContract = {
-    getBenchmark: (ref) => fn('getBenchmark')(ref) as ReturnType<SeedsContract['getBenchmark']>,
-    seedHandle: (ref) => fn('seedHandle')(ref) as Promise<string>,
+    getBenchmark: (ref, t) => fn('getBenchmark')(ref, ...at(t)) as ReturnType<SeedsContract['getBenchmark']>,
+    seedHandle: (ref, t) => fn('seedHandle')(ref, ...at(t)) as Promise<string>,
     commit: (ref, hash) => fn('commit')(ref, hash) as Promise<Tx>,
     publish: (ref, hash, bps) => fn('publish')(ref, hash, bps) as Promise<Tx>,
     finalize: (ref, clear, proof) => fn('finalize')(ref, clear, proof) as Promise<Tx>,

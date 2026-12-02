@@ -9,6 +9,7 @@
 // checked on chain). Every step after the submit is idempotent, so both clients run it and whoever
 // gets there first does the work.
 import { SkirmMatchAbi } from '@skirm/fhevm/generated';
+import { BlockFloor } from '@skirm/shared';
 import { Contract, ZeroAddress, id as keccakUtf8, type ContractRunner } from 'ethers';
 import { zamaConfig, type HexAddress } from '@/lib/zama/config';
 import { MAX_U64, MAX_U8, checkUint, publicDecrypt, toHex, type EncryptedInputs, type Hex } from '@/lib/zama/fhe';
@@ -17,6 +18,7 @@ import type { Team } from '@/lib/realtime/protocol';
 import type { FhevmInstance } from '@zama-fhe/relayer-sdk/web';
 import { CSKIRM_UNIT, parseCskirm } from '@/features/zama/stakes/stakes';
 import { trackRelayer, trackTx } from '@/lib/zama/steps';
+import { readAfter, waitForSetHandles, waitForState } from '@/lib/zama/fresh';
 
 export const MATCH_STATUSES = ['none', 'open', 'locked', 'revealing', 'revealed', 'forfeited', 'cancelled', 'settled'] as const;
 export type ChainStatus = (typeof MATCH_STATUSES)[number];
@@ -61,14 +63,19 @@ export function sealedMatchKey(matchId: string): Hex {
 /** Team A is side 0, team B side 1. */
 export const sideOf = (team: Team): 0 | 1 => (team === 'A' ? 0 : 1);
 
-/** The contract calls the flow needs (an interface, so tests can fake the chain). */
+/**
+ * The contract calls the flow needs (an interface, so tests can fake the chain). Reads take an
+ * optional `blockTag` (a receipt's block) so a read right after a transaction reflects it.
+ */
 export interface SkirmMatchApi {
-  read(key: Hex): Promise<ChainMatch>;
+  read(key: Hex, blockTag?: number): Promise<ChainMatch>;
   create(key: Hex, lockWindowS: number, minStake: bigint): Promise<void>;
   submit(key: Hex, side: 0 | 1, enc: EncryptedInputs): Promise<void>;
   reveal(key: Hex): Promise<void>;
-  revealHandles(key: Hex): Promise<Hex[]>;
+  revealHandles(key: Hex, blockTag?: number): Promise<Hex[]>;
   finalize(key: Hex, abiEncodedClearValues: Hex, decryptionProof: Hex): Promise<void>;
+  /** The block of the latest transaction this api sent (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
 }
 
 type Tx = { wait: () => Promise<unknown> };
@@ -76,12 +83,15 @@ type Tx = { wait: () => Promise<unknown> };
 /** SkirmMatch through ethers: reads on `runner`, writes signed by it (a JsonRpcSigner). */
 export function skirmMatchApi(runner: ContractRunner, address: string = matchAddress()): SkirmMatchApi {
   const c = new Contract(address, SkirmMatchAbi, runner);
+  const floor = new BlockFloor();
   const send = async (fn: string, ...args: unknown[]) => {
-    await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>);
+    floor.note((await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>)).receipt);
   };
+  const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
   return {
-    async read(key) {
-      const [m, e] = (await Promise.all([c.getFunction('getMatch')(key), c.getFunction('escrow')(key)])) as [
+    floor,
+    async read(key, blockTag) {
+      const [m, e] = (await Promise.all([c.getFunction('getMatch')(key, ...at(blockTag)), c.getFunction('escrow')(key, ...at(blockTag))])) as [
         { players: string[]; lockDeadline: bigint; status: bigint; locked: boolean[] },
         { minStake: bigint },
       ];
@@ -99,7 +109,7 @@ export function skirmMatchApi(runner: ContractRunner, address: string = matchAdd
       return send('submitLoadout', key, side, [h[0], h[1], h[2]], [h[3], h[4], h[5]], [h[6], h[7], h[8]], h[9], enc.inputProof);
     },
     reveal: (key) => send('reveal', key),
-    revealHandles: async (key) => ((await c.getFunction('revealHandles')(key)) as string[]).map((h) => h as Hex),
+    revealHandles: async (key, blockTag) => ((await c.getFunction('revealHandles')(key, ...at(blockTag))) as string[]).map((h) => h as Hex),
     finalize: (key, clear, proof) => send('finalizeReveal', key, clear, proof),
   };
 }
@@ -177,13 +187,20 @@ export async function sealLoadout(o: SealOptions): Promise<ChainMatch> {
     if (o.signal?.aborted) throw new SealError('aborted', 'Sealing was stopped.');
   };
 
+  // Right after this tab's own transaction, read at its block: a lagging RPC node would still show
+  // the match as it was (not created, not sealed) and the flow would stop or send twice.
+  const wait = { sleep: o.sleep };
+  const read = (blockTag?: number) => api.read(key, blockTag);
+  const readBack = () => readAfter(read, api.floor?.block, wait);
+
   let m = await api.read(key);
   if (m.status === 'none') {
     o.onStep?.('create', m);
     // The rival's client may create it first: then the create reverts and the re-read finds it.
-    await api.create(key, SEAL_LOCK_WINDOW_S, o.minStake ?? SEAL_MIN_STAKE).catch(() => undefined);
-    m = await api.read(key);
-    if (m.status === 'none') throw new Error('Could not create the match on chain.');
+    await api.create(key, SEAL_LOCK_WINDOW_S, o.minStake ?? SEAL_MIN_STAKE).catch((e: unknown) => {
+      if (isRejection(e)) throw e;
+    });
+    m = await waitForState(read, (x) => x.status !== 'none', { minBlock: api.floor?.block, what: 'the match to be created on chain', ...wait });
   }
   check();
 
@@ -201,7 +218,7 @@ export async function sealLoadout(o: SealOptions): Promise<ChainMatch> {
     check();
     o.onStep?.('submit', m);
     await api.submit(key, side, enc);
-    m = await api.read(key);
+    m = await readBack();
   } else if (m.players[side] !== user) {
     throw new SealError('seat_taken', 'Another address already sealed your side of this match.');
   }
@@ -212,6 +229,7 @@ export async function sealLoadout(o: SealOptions): Promise<ChainMatch> {
   const poll = () => sleep(o.pollMs ?? SEAL_POLL_MS);
   for (;;) {
     check();
+    const sentBefore = api.floor?.block;
     const mine = side === 0 || idle >= FALLBACK_POLLS;
     switch (m.status) {
       case 'revealed':
@@ -232,9 +250,9 @@ export async function sealLoadout(o: SealOptions): Promise<ChainMatch> {
         o.onStep?.('finalize', m);
         if (mine) {
           // The relayer can lag the reveal by a block or two; a failure is retried on the next poll.
-          await api
-            .revealHandles(key)
-            .then((handles) => publicDecrypt(o.instance, handles))
+          // Handles still zero on a node behind the reveal are read again.
+          await waitForSetHandles((t) => api.revealHandles(key, t), { minBlock: api.floor?.block, ...wait })
+            .then((handles) => publicDecrypt(o.instance, [...handles]))
             .then((res) => api.finalize(key, res.abiEncodedClearValues, res.decryptionProof))
             .catch(() => undefined);
         } else idle++;
@@ -244,9 +262,16 @@ export async function sealLoadout(o: SealOptions): Promise<ChainMatch> {
         o.onStep?.('waiting', m);
         await poll();
     }
-    m = await api.read(key);
+    // After a reveal or finalize sent here, read at its block; else the latest.
+    m = api.floor && api.floor.block !== sentBefore ? await readBack() : await api.read(key);
   }
 }
+
+/** The player said no in the wallet: stop instead of waiting for a match nobody creates. */
+const isRejection = (e: unknown) => {
+  const code = (e as { code?: unknown } | null)?.code;
+  return code === 4001 || code === 'ACTION_REJECTED';
+};
 
 /** Polls team B waits for team A's reveal or finalize before sending it itself. */
 export const FALLBACK_POLLS = 3;

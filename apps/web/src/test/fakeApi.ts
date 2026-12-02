@@ -142,6 +142,8 @@ const METHODS: (keyof ApiClient)[] = [
   'relay',
   'evmLink',
   'linkEvm',
+  'zamaDripStatus',
+  'zamaDrip',
   'zamaDrops',
   'fulfilDrop',
 ];

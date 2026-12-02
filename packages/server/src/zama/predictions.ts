@@ -11,11 +11,11 @@
 // MatchPredictions address in packages/fhevm/deployments/sepolia.json, via @skirm/fhevm/generated),
 // ZAMA_RELAYER_URL (default: the SDK's Sepolia relayer). The key is never logged.
 import { MatchPredictionsAbi, sepolia } from '@skirm/fhevm/generated';
-import { PREDICTION_NO_SIDE, predictionStatus, retryRead, waitForHandles, withFreshKmsProof, type PredictionStatus } from '@skirm/shared';
+import { BlockFloor, PREDICTION_NO_SIDE, predictionStatus, readAtBlock, waitForHandles, withFreshKmsProof, type PredictionStatus } from '@skirm/shared';
 import { Contract, JsonRpcProvider, Wallet } from 'ethers';
 import { nodeRelayer, type RelayerInstance } from './benchmark-seeds';
 import { sealedMatchKey, zamaServerConfig, type ZamaServerConfig } from './sealed-match';
-import { OperatorQueue, operatorQueue } from './operator-queue';
+import { OperatorQueue, operatorQueue, sendFresh } from './operator-queue';
 import { OPERATOR_KEY_RE } from './settlement';
 
 /** MatchPredictions.getMarket, as the server uses it. */
@@ -33,7 +33,8 @@ export interface ChainMarket {
 
 /** The MatchPredictions calls the realtime server makes as the operator (an interface, so tests fake it). */
 export interface PredictionOperator {
-  read(matchId: string): Promise<ChainMarket>;
+  /** At `blockTag` (a receipt's block) when given: a read right after a transaction reflects it. */
+  read(matchId: string, blockTag?: number): Promise<ChainMarket>;
   /** Sends openMarket and waits for it; returns the tx hash. */
   open(matchId: string, closesAt: number): Promise<string>;
   /** Sends close and waits for it; returns the tx hash. */
@@ -42,6 +43,8 @@ export interface PredictionOperator {
   revealTotals(matchId: string): Promise<{ txHash: string; totalA: bigint; totalB: bigint }>;
   /** Sends resolve (`winner` null: a draw or a void match, which refunds everyone). */
   resolve(matchId: string, winner: 'A' | 'B' | null): Promise<string>;
+  /** The block of the operator's latest transaction (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
 }
 
 /** getMarket's tuple as ChainMarket (exported for tests). */
@@ -63,8 +66,8 @@ type Tx = { hash: string; wait(): Promise<unknown> };
 
 /** The contract calls the operator needs (an ethers Contract bound to the operator wallet, or a fake). */
 export interface PredictionsContract {
-  getMarket(key: string): Promise<{ closesAt: bigint; status: bigint; winner: bigint; predictors: bigint; totalA: bigint; totalB: bigint }>;
-  totalHandles(key: string): Promise<string[]>;
+  getMarket(key: string, blockTag?: number): Promise<{ closesAt: bigint; status: bigint; winner: bigint; predictors: bigint; totalA: bigint; totalB: bigint }>;
+  totalHandles(key: string, blockTag?: number): Promise<string[]>;
   openMarket(key: string, closesAt: number): Promise<Tx>;
   close(key: string): Promise<Tx>;
   revealTotals(key: string, clear: string, proof: string): Promise<Tx>;
@@ -80,14 +83,16 @@ function clearOf(values: Record<string, bigint | boolean | string>, handle: stri
 
 /** MatchPredictions as the operator: ethers for transactions, the relayer for the public decryption. */
 export class ContractPredictionOperator implements PredictionOperator {
+  readonly floor = new BlockFloor();
+
   constructor(
     private readonly contract: PredictionsContract,
     private readonly relayer: () => Promise<Pick<RelayerInstance, 'publicDecrypt'>>,
     private readonly queue = new OperatorQueue(),
   ) {}
 
-  async read(matchId: string): Promise<ChainMarket> {
-    return parseChainMarket(await retryRead(() => this.contract.getMarket(sealedMatchKey(matchId))));
+  async read(matchId: string, blockTag?: number): Promise<ChainMarket> {
+    return parseChainMarket(await readAtBlock((t) => this.contract.getMarket(sealedMatchKey(matchId), t), blockTag));
   }
 
   open(matchId: string, closesAt: number): Promise<string> {
@@ -100,8 +105,9 @@ export class ContractPredictionOperator implements PredictionOperator {
 
   async revealTotals(matchId: string): Promise<{ txHash: string; totalA: bigint; totalB: bigint }> {
     const key = sealedMatchKey(matchId);
-    // Zero handles (a lagging RPC node right after close) are read again: the relayer won't decrypt them.
-    const handles = (await waitForHandles(async () => (await this.contract.totalHandles(key)).map(String))).slice();
+    // Zero handles (a lagging RPC node right after close) are read again, pinned to the close's block:
+    // the relayer won't decrypt them. The revealTotals estimate is retried on WrongStatus(Open).
+    const handles = (await waitForHandles(async (t) => (await this.contract.totalHandles(key, t)).map(String), { minBlock: this.floor.block })).slice();
     // A rejected KMS proof (KMSInvalidSigner) is fetched again and resent.
     const { res, txHash } = await withFreshKmsProof(
       async () => (await this.relayer()).publicDecrypt(handles),
@@ -115,11 +121,7 @@ export class ContractPredictionOperator implements PredictionOperator {
   }
 
   private send(fn: () => Promise<Tx>): Promise<string> {
-    return this.queue.run(async () => {
-      const tx = await fn();
-      await tx.wait();
-      return tx.hash;
-    });
+    return this.queue.run(async () => (await sendFresh(fn, this.floor)).hash);
   }
 }
 
@@ -158,9 +160,10 @@ export function createPredictionOperator(
   const wallet = new Wallet(key.startsWith('0x') ? key : `0x${key}`, new JsonRpcProvider(cfg.rpcUrl, sepolia.chainId, { staticNetwork: true }));
   const c = new Contract(address, MatchPredictionsAbi, wallet);
   const fn = (name: string) => c.getFunction(name);
+  const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
   const contract: PredictionsContract = {
-    getMarket: (k) => fn('getMarket')(k) as ReturnType<PredictionsContract['getMarket']>,
-    totalHandles: (k) => fn('totalHandles')(k) as Promise<string[]>,
+    getMarket: (k, t) => fn('getMarket')(k, ...at(t)) as ReturnType<PredictionsContract['getMarket']>,
+    totalHandles: (k, t) => fn('totalHandles')(k, ...at(t)) as Promise<string[]>,
     openMarket: (k, at) => fn('openMarket')(k, at) as Promise<Tx>,
     close: (k) => fn('close')(k) as Promise<Tx>,
     revealTotals: (k, clear, proof) => fn('revealTotals')(k, clear, proof) as Promise<Tx>,
