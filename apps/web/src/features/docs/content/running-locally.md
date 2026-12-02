@@ -86,7 +86,7 @@ NEXT_PUBLIC_API_URL=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4001
   npm run dev -w @skirm/web
 ```
 
-Settling sealed matches and the auction and benchmark workers also need `ZAMA_OPERATOR_PRIVATE_KEY`. Every setting is in `.env.example`.
+Settling sealed matches and the auction and benchmark workers also need `ZAMA_OPERATOR_PRIVATE_KEY`. The **Get started on Sepolia** test ETH drip (`POST /zama/drip`) is on when the api has `ZAMA_DRIP_KEY` (a funded Sepolia key; without it the api falls back to the operator key, and without either the card links the public faucet instead). `ZAMA_DRIP_WEI` and `ZAMA_DRIP_DAILY_CAP` set the amount and the daily cap. Every setting is in `.env.example`.
 
 ## Serve on another host
 

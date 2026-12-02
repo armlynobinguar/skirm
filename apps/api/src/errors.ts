@@ -42,6 +42,8 @@ const REPO_STATUS: Record<string, number> = {
   daily_limit: 429,
   puzzle_limit: 429,
   rate_limited: 429,
+  drip_cooldown: 429,
+  drip_daily_cap: 429,
 };
 
 const DEPOSIT_STATUS: Partial<Record<DepositError['code'], number>> = {
