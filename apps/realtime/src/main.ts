@@ -10,6 +10,7 @@ import {
   RedisExternalTurnStore,
   createQueue,
   createRedis,
+  createDropGranter,
   createLadderOperator,
   createMatchSettler,
   createRoyaltyOperator,
@@ -91,6 +92,9 @@ async function bootstrap(): Promise<void> {
     // isCloseMatch pairing check. Null when off.
     privateLadder: createLadderOperator(process.env, log),
     ladderMatchmaking: ladderMatchmakingFrom(process.env),
+    // Earned cosmetic drops (ZAMA_ENABLED, CosmeticDrops deployed, the same operator key): a drop is
+    // granted on every 5th ranked win of a player with a linked address. Null when off.
+    cosmeticDrops: createDropGranter(process.env, log),
     // Confidential skill royalties (ZAMA_ENABLED, SkillRoyalties deployed, the same operator key): a
     // ranked win accrues cSKIRM to the writers of the winning crew's skills. Null when off.
     skillRoyalties: createRoyaltyOperator(process.env, log),
