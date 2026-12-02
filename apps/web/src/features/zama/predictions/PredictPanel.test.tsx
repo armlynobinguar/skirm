@@ -3,6 +3,7 @@
 // sent, the totals and odds once revealed, and a claim that decrypts only the caller's own payout.
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { BlockFloor } from '@skirm/shared';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { CREDITS, m } = vi.hoisted(() => ({
@@ -107,6 +108,35 @@ describe('PredictionClaim', () => {
     await userEvent.click(await screen.findByTestId('zama-prediction-claim-btn'));
     await waitFor(() => expect(api.claim).toHaveBeenCalledWith('mat_1'));
     expect(await screen.findByTestId('zama-prediction-payout')).toHaveTextContent('You backed ben with 10 cSKIRM · paid 29 cSKIRM');
+  });
+
+  it('waits for a node that has seen the claim before decrypting the payout', async () => {
+    const { state, api } = fakeApi({ status: 'resolved', winner: 1, totalA: 40n * UNIT, totalB: 20n * UNIT }, { side: H(1), stake: H(2) });
+    const floor = new BlockFloor();
+    const claimed = { ...state.mine, payout: H(3), claimed: true };
+    let pinned = 0;
+    const lagging: PredictionsApi = {
+      ...api,
+      floor,
+      claim: vi.fn(async () => {
+        floor.note({ blockNumber: 77 });
+        return H(0xc1a);
+      }),
+      // Unpinned reads come from a node behind the claim (unclaimed, zero payout); the first read pinned
+      // to the claim's block hits a node that has not got it yet.
+      mine: vi.fn(async (_m: string, _w: string, tag?: number) => {
+        if (tag === undefined) return state.mine;
+        if (++pinned === 1) throw new Error('header not found');
+        return claimed;
+      }),
+    };
+    render(<PredictionClaim matchId="mat_1" api={lagging} contract={CONTRACT} address={ME} names={{ A: 'ana', B: 'ben' }} />);
+    m.revealMine.mockResolvedValue({ team: 'B', stake: 10n * UNIT, payout: 29n * UNIT });
+    await userEvent.click(await screen.findByTestId('zama-prediction-claim-btn'));
+    expect(await screen.findByTestId('zama-prediction-payout', {}, { timeout: 5_000 })).toHaveTextContent('paid 29 cSKIRM');
+    expect(m.revealMine).toHaveBeenCalledWith({}, {}, CONTRACT, claimed);
+    expect(lagging.mine).toHaveBeenCalledWith('mat_1', ME, 77);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('renders nothing for a wallet that did not predict', async () => {

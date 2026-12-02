@@ -477,5 +477,18 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
     "sql": [
       "-- Supabase serves the public schema through its Data API (PostgREST) as the anon and authenticated\n-- roles, and by default grants them every table the postgres role creates there. With the public\n-- anon key, that would be read and write access to every skirm table. skirm never uses the Data\n-- API (its services connect to Postgres as the tables' owner), so take those grants away, now and\n-- for tables later migrations create. A no-op where the roles don't exist (local Docker, PGlite,\n-- Cloud SQL). docs/deploy.md, Database: also turn the Data API off in the Supabase dashboard.\nDO $$\nBEGIN\n  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'anon')\n     AND EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'authenticated') THEN\n    REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon, authenticated;\n    REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon, authenticated;\n    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON TABLES FROM anon, authenticated;\n    ALTER DEFAULT PRIVILEGES IN SCHEMA public REVOKE ALL ON SEQUENCES FROM anon, authenticated;\n  END IF;\nEND\n$$;\n"
     ]
+  },
+  {
+    "tag": "0029_zama_drips",
+    "folderMillis": 1796106861380,
+    "bps": true,
+    "hash": "627dc127de2541232b1e319361643591842584029a6d0500d7ac96e66ae97aaa",
+    "sql": [
+      "CREATE TABLE \"zama_drips\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"account_id\" text NOT NULL,\n\t\"address\" text NOT NULL,\n\t\"amount_wei\" numeric(40, 0) NOT NULL,\n\t\"status\" text DEFAULT 'pending' NOT NULL,\n\t\"tx_hash\" text,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\t\"updated_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"zama_drips_status_ck\" CHECK (\"zama_drips\".\"status\" in ('pending', 'sent', 'failed'))\n);\n",
+      "\nALTER TABLE \"zama_drips\" ADD CONSTRAINT \"zama_drips_account_id_accounts_id_fk\" FOREIGN KEY (\"account_id\") REFERENCES \"public\".\"accounts\"(\"id\") ON DELETE no action ON UPDATE no action;",
+      "\nCREATE INDEX \"zama_drips_account_idx\" ON \"zama_drips\" USING btree (\"account_id\",\"created_at\");",
+      "\nCREATE INDEX \"zama_drips_address_idx\" ON \"zama_drips\" USING btree (\"address\",\"created_at\");",
+      "\nCREATE INDEX \"zama_drips_created_idx\" ON \"zama_drips\" USING btree (\"created_at\");"
+    ]
   }
 ];

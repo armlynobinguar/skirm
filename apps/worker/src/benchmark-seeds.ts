@@ -62,7 +62,8 @@ export async function drawOnchainSeed(
   let commitTx: string | null = null;
   if (b.status === 'none') {
     commitTx = await seeder.commit(skillRef, promptHash);
-    b = await seeder.read(skillRef);
+    // At the commit's block: a lagging node would still say none and stop the run.
+    b = await seeder.read(skillRef, seeder.floor?.block);
     deps.logger.info('benchmark seed committed', { ...fields, tx: commitTx });
   }
   if (b.status !== 'committed') throw new WorkerError('seed_already_open', `the benchmark seed is ${b.status} on chain`);
@@ -110,7 +111,8 @@ export async function revealOnchainSeed(
     const publishTx = await seeder.publish(onchain.skillRef, resultsHash, scoreBps);
     await save({ ...onchain, status: 'published', resultsHash, scoreBps, publishTx });
     deps.logger.info('benchmark results posted, seed opened', { ...fields, tx: publishTx });
-    b = await seeder.read(onchain.skillRef);
+    // At the publish's block: a lagging node would still say committed and skip the finalize.
+    b = await seeder.read(onchain.skillRef, seeder.floor?.block);
   } else if (b.status === 'none') {
     throw new WorkerError('seed_not_committed', 'the benchmark seed is not on chain');
   }
