@@ -12,6 +12,7 @@ import {
   RpcBackingTxReader,
   createAuctionReader,
   createDrip,
+  createDropsReader,
   createNearAdapters,
   createQueue,
   createRedis,
@@ -58,6 +59,7 @@ async function main(): Promise<void> {
   const auctions = createAuctionReader(process.env);
   const drip = createDrip(process.env, { warn: (m) => console.warn(`[api] ${m}`) });
   if (drip) console.log(`[api] zama: test ETH drip on, from ${drip.sender.address} (fund this address)`);
+  const drops = createDropsReader(process.env);
   const deps: ApiDeps = {
     config: {
       ...config,
@@ -104,6 +106,8 @@ async function main(): Promise<void> {
     ...(auctions ? { auctions } : {}),
     // "Get started on Sepolia" test ETH drip: only with ZAMA_ENABLED and a drip (or operator) key.
     ...(drip ? { drip } : {}),
+    // Earned cosmetic drops on Sepolia: only with ZAMA_ENABLED and CosmeticDrops deployed.
+    ...(drops ? { drops } : {}),
     benchmarkQueue,
     costs: new RedisDailyCosts(readRedis),
     // Hot public reads (ladders, seasons, market, tournaments, community maps) for a few seconds.

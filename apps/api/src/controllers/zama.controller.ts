@@ -9,17 +9,35 @@
 //   POST /zama/auctions    { skillId, version, auctionId }  registers the caller's on-chain auction
 //   GET  /zama/drip                              the test ETH drip: on or off, amount, next allowed
 //   POST /zama/drip                              sends test ETH to the caller's linked address
+//   GET  /zama/drops                             the caller's earned drops already turned into items
+//   POST /zama/drops/:dropId/fulfil              grants the item for a drop the caller opened on chain
 //
 // Auction routes answer 404 `auctions_disabled` unless ZAMA_ENABLED is on and SkillAuction is
-// deployed (deps.auctions). The EVM link works either way.
+// deployed (deps.auctions); drop routes 404 `drops_disabled` unless CosmeticDrops is deployed
+// (deps.drops). The EVM link works either way.
 //
 // The drip ("Get started on Sepolia") is on with ZAMA_ENABLED and a drip key (deps.drip); off, GET
 // says `enabled: false` and POST answers 404 `drip_disabled`. One drip per account and per address
 // a day and a global daily cap (ZamaDripsRepo: 429 `drip_cooldown` / `drip_daily_cap`); an address
 // that already holds more than one drip gets nothing (`status: 'funded'`, no slot used).
-import { Body, Controller, Get, HttpCode, Inject, Post, Put, Query } from '@nestjs/common';
+//
+// Cosmetic drops (CosmeticDrops.sol) are earned on ranked win milestones, never bought: realtime
+// grants them on chain, the player peeks at and opens them from their wallet, and the fulfil route
+// reads the opened rarity from the chain (verified there with the KMS proof) and grants a catalog
+// item of that rarity. Nothing the client sends decides the rarity or the item.
+import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from '@nestjs/common';
 import type { AccountRow, SkillAuctionRow } from '@skirm/db';
-import { AuctionCheckError, auctionSkillRef, checkRegisteredAuction, verifyEvmLink, type AuctionReader } from '@skirm/server';
+import {
+  AuctionCheckError,
+  auctionSkillRef,
+  checkRegisteredAuction,
+  fulfilDrop,
+  fulfilledDrops,
+  isDropId,
+  verifyEvmLink,
+  type AuctionReader,
+  type DropsReader,
+} from '@skirm/server';
 import { z } from 'zod';
 import { CurrentAccount, Public, mustAccount } from '../auth';
 import { DEPS, type ApiDeps } from '../deps';
@@ -39,6 +57,7 @@ const listQuery = z.object({ skillId: skillId.optional() });
 
 const dripDisabled = () => new ApiError(404, 'drip_disabled', 'the test ETH drip is not enabled on this server');
 const disabled = () => new ApiError(404, 'auctions_disabled', 'sealed auctions are not enabled on this server');
+const dropsDisabled = () => new ApiError(404, 'drops_disabled', 'cosmetic drops are not enabled on this server');
 
 @Controller('zama')
 export class ZamaController {
@@ -47,6 +66,11 @@ export class ZamaController {
   private reader(): AuctionReader {
     if (!this.deps.auctions) throw disabled();
     return this.deps.auctions;
+  }
+
+  private dropsReader(): DropsReader {
+    if (!this.deps.drops) throw dropsDisabled();
+    return this.deps.drops;
   }
 
   @Get('evm-link')
@@ -171,6 +195,44 @@ export class ZamaController {
     });
     const [view] = await this.views([row]);
     return view;
+  }
+
+  /** The CosmeticDrops address and the item each of the caller's opened drops gave, by drop id. */
+  @Get('drops')
+  async drops(@CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const reader = this.dropsReader();
+    const rows = await this.deps.repos.cosmetics.ownedRows(account.id);
+    return { contract: reader.address, address: account.evmAddress ?? null, fulfilled: fulfilledDrops(rows) };
+  }
+
+  /**
+   * Grants the item for a drop the caller opened on chain (status Claimed, so its rarity came through
+   * the KMS proof). Idempotent: a fulfilled drop answers with the item it gave. 422
+   * `evm_link_required`, 404 unknown drop, 403 `not_your_drop`, 409 `not_claimed`.
+   */
+  @Post('drops/:dropId/fulfil')
+  @HttpCode(200)
+  async fulfil(@Param('dropId') dropId: string, @CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const reader = this.dropsReader();
+    if (!isDropId(dropId)) throw notFound('drop');
+    if (!account.evmAddress) throw new ApiError(422, 'evm_link_required', 'link an EVM address first');
+    // A failed chain read is a 503; anything else (the database) stays a 500.
+    const chain: DropsReader = {
+      address: reader.address,
+      getDrop: (id) =>
+        reader.getDrop(id).catch(() => {
+          throw new ApiError(503, 'chain_unavailable', 'Sepolia RPC is unavailable, try again');
+        }),
+    };
+    const res = await fulfilDrop(chain, this.deps.repos.cosmetics, { accountId: account.id, evmAddress: account.evmAddress, dropId });
+    if (!res.ok) {
+      if (res.error === 'unknown_drop') throw notFound('drop');
+      throw new ApiError(res.error === 'not_your_drop' ? 403 : 409, res.error, res.message);
+    }
+    const owned = await this.deps.repos.cosmetics.owned(account.id);
+    return { dropId: dropId.toLowerCase(), roll: res.roll, rarity: res.rarity, itemId: res.itemId, already: res.already, owned };
   }
 
   /** Public auction cards: the skill's public name, the seller's handle, the outcome once known. */

@@ -143,6 +143,8 @@ const METHODS: (keyof ApiClient)[] = [
   'linkEvm',
   'zamaDripStatus',
   'zamaDrip',
+  'zamaDrops',
+  'fulfilDrop',
 ];
 
 export function createFakeApi(overrides: Partial<ApiClient> = {}): FakeApi {

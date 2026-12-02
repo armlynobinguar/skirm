@@ -182,9 +182,9 @@ Repository variables (Settings → Secrets and variables → Actions → Variabl
 
 ### Zama Protocol (Sepolia)
 
-The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer), `ZAMA_LADDER_MATCHMAKING`, and for the test ETH drip `ZAMA_DRIP_WEI` (wei per drip, default `500000000000000`, 0.0005 ETH) and `ZAMA_DRIP_DAILY_CAP` (drips per 24 hours, default 50).
+The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, earned cosmetic drops) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer), `ZAMA_LADDER_MATCHMAKING`, and for the test ETH drip `ZAMA_DRIP_WEI` (wei per drip, default `500000000000000`, 0.0005 ETH) and `ZAMA_DRIP_DAILY_CAP` (drips per 24 hours, default 50).
 
-The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets and reports to the private ladder. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
+The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets, reports to the private ladder and grants earned cosmetic drops. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
 
 ```bash
 printf %s "$OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-operator-key --data-file=-
@@ -201,6 +201,8 @@ gh variable set ZAMA_DRIP_DAILY_CAP --body 50     # optional
 gh variable set ZAMA_DRIP_WEI --body 500000000000000   # optional
 gh workflow run deploy.yml -f services=api
 ```
+
+Earned cosmetic drops (`CosmeticDrops`) are **not deployed yet**: deploy the contract with `DEPLOY_CONTRACTS=CosmeticDrops npm run deploy:sepolia -w @skirm/fhevm` (optionally `DROPS_OPERATOR`, default the match operator), commit `deployments/sepolia.json` and `generated/index.ts`, and push. No new repository variable or secret: the address ships in `packages/fhevm/generated`, realtime grants with the existing `<env>-zama-operator-key`, and until the contract is deployed the drop routes answer 404 and the "Drops 🔒" shelf says drops are not live yet.
 
 After changing a variable or a secret, run the deploy workflow by hand with `services=all`: the default `services=auto` redeploys only the pieces whose files changed, so a new value would wait for the next commit that touches each service (the web image built for a commit is reused, so a new `SAMPLE_MATCH_ID` lands with the next commit deployed with `services=web` or `all`).
 

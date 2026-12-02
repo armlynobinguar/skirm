@@ -35,6 +35,7 @@ Each of the seven contracts hides something a transparent chain would leak, and 
 | **`BenchmarkSeeds`** | A skill version's benchmark seed, drawn after its prompt hash is committed; only the operator can read it until the publish | The prompt hash, the results hash and the score (bound before the seed opens), then the seed itself |
 | **`MatchPredictions`** | A spectator's side and stake (forever), the running pool split while betting is open, each payout | How many predictions, who predicted and who claimed, and the two totals after the close at tick 30 |
 | **`PrivateLadder`** | Each player's exact rating (only the player can decrypt it), every rating step, and the operator's one-bit "close enough to pair?" answer | The tier (Bronze to Master), the match results reported to it, and that a pairing check happened |
+| **`CosmeticDrops`** (not deployed yet) | The rarity of each earned cosmetic drop, drawn under FHE at grant time; only the player can decrypt it, skirm included, and an unopened drop stays sealed for good | That a drop was granted (every 5th ranked win), the odds table, and the roll and rarity of a drop its player opened (with the KMS proof) |
 
 Every Zama screen marks values with the same 🔒 sealed / ✅ open badge and a **Who can see this?** panel, and shows each confidential wait as a step (Encrypting → Signing → Confirming → Decrypting) with a retry when the relayer is slow.
 
@@ -65,17 +66,18 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `BenchmarkSeeds` | [`0x14652eFa5938480798840635BffEDEb5F6608D72`](https://sepolia.etherscan.io/address/0x14652eFa5938480798840635BffEDEb5F6608D72) | [Sourcify](https://sourcify.dev/#/lookup/0x14652eFa5938480798840635BffEDEb5F6608D72) | Commit, publish and reveal of hidden benchmark seeds ([benchmarks](docs/benchmarks.md#seeds-drawn-on-chain-zama)) |
 | `MatchPredictions` | [`0x683A95c91669b7e657323F8B74e616F647DB3359`](https://sepolia.etherscan.io/address/0x683A95c91669b7e657323F8B74e616F647DB3359) | [Sourcify](https://sourcify.dev/#/lookup/0x683A95c91669b7e657323F8B74e616F647DB3359) | Confidential spectator predictions with a hidden pool split ([predictions](docs/predictions.md)) |
 | `PrivateLadder` | [`0xD87047D054c09972e4807c35174FcB46AdCeE841`](https://sepolia.etherscan.io/address/0xD87047D054c09972e4807c35174FcB46AdCeE841) | [Sourcify](https://sourcify.dev/#/lookup/0xD87047D054c09972e4807c35174FcB46AdCeE841) | Encrypted ratings with a simplified Elo evaluated under FHE, public tiers only |
+| `CosmeticDrops` | not deployed yet | | Earned cosmetic drops: rarity drawn with FHE randomness, sealed until the player opens it ([README](packages/fhevm/README.md#cosmeticdrops-earned-drops-rarity-sealed-until-you-open-it-not-deployed-yet)) |
 
 ## How fairness works
 
 - **Sealed loadouts.** Each player submits its crew to `SkirmMatch` as encrypted inputs under one input proof; only the contract and that player can use them. Nothing opens until both have locked, then `reveal` + `finalizeReveal` open both at once, checked against the KMS proof. The second player can never counter the first.
-- **FHE randomness.** The transaction that seals the second loadout draws the match seed (`FHE.randEuint64`) and three supply-drop values (`FHE.randEuint16`), after both commitments are in. Nobody, the players, the game server and the deployer included, can decrypt them early or re-roll them. The seed opens with the loadouts; each drop opens on its own, in slot order and never before it is due (`DropNotDue`), a few seconds before it lands. The same idea draws Fog Skirm's vial, benchmark seeds (after the prompt hash is committed) and the ladder's rating dither.
+- **FHE randomness.** The transaction that seals the second loadout draws the match seed (`FHE.randEuint64`) and three supply-drop values (`FHE.randEuint16`), after both commitments are in. Nobody, the players, the game server and the deployer included, can decrypt them early or re-roll them. The seed opens with the loadouts; each drop opens on its own, in slot order and never before it is due (`DropNotDue`), a few seconds before it lands. The same idea draws Fog Skirm's vial, benchmark seeds (after the prompt hash is committed), the ladder's rating dither and the rarity of earned cosmetic drops (mapped to a tier under FHE with odds published in the contract, readable only by the player until they open it).
 - **Anchored results.** `settle` stores the head of the match's hash-chained log on chain and pays the stakes; `MatchPredictions` and `PrivateLadder` read a sealed match's winner from that settlement, so they can't disagree with it.
 - **The verify page.** [/verify](https://playskirm.xyz/verify) re-checks a sealed round in your browser from a public Sepolia RPC, no wallet: commitments came before the seed, the seed and every drop equal the KMS-checked values, the loadouts played as sealed, the anchored log hash equals the recomputed chain, and a replay through the engine reaches the logged result. Stakes and payouts stay 🔒: fairness doesn't need them. Fog Skirm's game-over screen has its own **Verify this game** replay.
 
 ## Test evidence
 
-**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 135 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
+**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 149 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
 
 | Test file | Tests |
 | --- | ---: |
@@ -87,6 +89,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `BenchmarkSeeds.ts` | 15 |
 | `MatchPredictions.ts` | 19 |
 | `PrivateLadder.ts` | 16 |
+| `CosmeticDrops.ts` | 14 |
 
 ## Play
 

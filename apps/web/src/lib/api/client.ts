@@ -8,7 +8,7 @@ import { authHeaders } from '../auth/credentials';
 import type { MatchDecisions } from './decisions';
 import type { PublicMatchLog } from './matchLogTypes';
 import { ApiError, errorFromBody } from './errors';
-import type { EvmLink, SealedAuctionCard, SealedAuctionList, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
+import type { DropFulfilled, DropsInfo, EvmLink, SealedAuctionCard, SealedAuctionList, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
 import type { Campaign, CampaignStart } from './campaignTypes';
 import type {
   BackingConfig,
@@ -184,6 +184,10 @@ export interface ApiClient {
   zamaDripStatus(): Promise<ZamaDripStatus>;
   /** POST /zama/drip: test ETH to the linked address (429 `drip_cooldown` / `drip_daily_cap`). */
   zamaDrip(): Promise<ZamaDripResult>;
+  /** GET /zama/drops: the caller's earned cosmetic drops already turned into items (404 `drops_disabled` when off). */
+  zamaDrops(): Promise<DropsInfo>;
+  /** POST /zama/drops/:dropId/fulfil: grants the item for a drop the caller opened on chain (idempotent). */
+  fulfilDrop(dropId: string): Promise<DropFulfilled>;
 
   /** GET /bench: the test bench's cost here and the caller's runs left this hour. */
   benchInfo(): Promise<BenchInfo>;
@@ -480,6 +484,8 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     registerSealedAuction: (body) => json('POST', '/zama/auctions', { body }),
     zamaDripStatus: () => get('/zama/drip'),
     zamaDrip: () => json('POST', '/zama/drip', {}),
+    zamaDrops: () => get('/zama/drops'),
+    fulfilDrop: (dropId) => json('POST', `/zama/drops/${encodeURIComponent(dropId)}/fulfil`),
 
     benchInfo: () => get('/bench'),
     startBenchRun: (body) => json('POST', '/bench/runs', { body }),
