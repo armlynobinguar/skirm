@@ -24,6 +24,8 @@ export interface ZamaConfig {
     benchmarks?: HexAddress | null;
     /** MatchPredictions: confidential spectator predictions on live matches. */
     predictions?: HexAddress | null;
+    /** CosmeticDrops: earned cosmetic drops, rarity drawn on chain and sealed (not deployed yet). */
+    drops?: HexAddress | null;
     /** SealedDraft: simultaneous encrypted draft bans (not deployed yet: null until it is, or the env override). */
     draft?: HexAddress | null;
   };
@@ -50,6 +52,7 @@ export const zamaConfig: ZamaConfig = {
     auction: parseAddress(process.env.NEXT_PUBLIC_ZAMA_AUCTION_ADDRESS) ?? sepolia.contracts.SkillAuction,
     benchmarks: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BENCHMARK_ADDRESS) ?? sepolia.contracts.BenchmarkSeeds,
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
+    drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
     draft: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS) ?? sepolia.contracts.SealedDraft ?? null,
   },
 };

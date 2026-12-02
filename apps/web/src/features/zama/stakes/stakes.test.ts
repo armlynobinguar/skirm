@@ -4,6 +4,7 @@ vi.mock('@/lib/zama/config', () => ({
   zamaConfig: { enabled: true, chainId: 11155111, rpcUrl: '', explorerUrl: '', contracts: { credits: null, match: null } },
 }));
 
+import { lockDecryptSession } from '@/lib/zama/session';
 import { CSKIRM_UNIT, parseCskirm, revealPayout, type ChainEscrow } from './stakes';
 
 const H = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as `0x${string}`;
@@ -60,5 +61,19 @@ describe('revealPayout', () => {
     const inst = fakeInstance({});
     expect(await revealPayout(inst as never, signer, MATCH, escrow({ paid: [ZERO, ZERO] }), 0)).toBeNull();
     expect(inst.userDecrypt).not.toHaveBeenCalled();
+  });
+
+  it('a second reveal reuses the session: one wallet signature for both', async () => {
+    lockDecryptSession();
+    const inst = fakeInstance({ [H(2)]: 150n * CSKIRM_UNIT, [H(4)]: 50n * CSKIRM_UNIT });
+    const signTypedData = vi.fn(async () => '0xsig');
+    const me = { ...signer, signTypedData };
+    await revealPayout(inst as never, me, MATCH, escrow(), 1);
+    await revealPayout(inst as never, me, MATCH, escrow(), 1);
+    expect(signTypedData).toHaveBeenCalledTimes(1);
+    expect(inst.userDecrypt).toHaveBeenCalledTimes(2);
+    lockDecryptSession();
+    await revealPayout(inst as never, me, MATCH, escrow(), 1);
+    expect(signTypedData).toHaveBeenCalledTimes(2); // after Lock, the next reveal signs again
   });
 });
