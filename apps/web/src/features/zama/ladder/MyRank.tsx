@@ -10,7 +10,7 @@
 import { Button } from '@skirm/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
-import { clearDecryptAuth, type Hex } from '@/lib/zama/fhe';
+import { type Hex } from '@/lib/zama/fhe';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet } from '@/lib/zama/wallet';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
@@ -18,6 +18,7 @@ import { SealBadge, WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
 import { explorerUrl, readOnlyRunner } from '@/features/zama/randomness/randomness';
 import { ladderApi, matchesLabel, rankState, revealMyRating, revealTierNow, tierLabel, type LadderApi, type MyLadder } from './ladder';
 import s from './ladder.module.css';
+import { useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 type Busy = null | 'connect' | 'join' | 'rating' | 'tier';
 
@@ -36,6 +37,8 @@ export function MyRank({ api: injected, contract: fixedContract, address: fixedA
   const [address, setAddress] = useState<string | null>(fixedAddress ?? null);
   const [me, setMe] = useState<MyLadder | null>(null);
   const [rating, setRating] = useState<number | null>(null);
+  // Lock (or an account / chain switch) hides what was decrypted here.
+  useHideOnLock(() => setRating(null));
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
@@ -57,7 +60,6 @@ export function MyRank({ api: injected, contract: fixedContract, address: fixedA
       restoreEvmWallet()
         .then((c) => {
           if (!alive) return;
-          clearDecryptAuth();
           setMe(null);
           setRating(null);
           setAddress(c?.address.toLowerCase() ?? null);
