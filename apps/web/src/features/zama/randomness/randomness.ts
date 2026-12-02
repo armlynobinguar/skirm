@@ -9,11 +9,13 @@
 // (@skirm/engine sealedDropTile). This module reads all of it and drives those two transactions.
 import { mapV2, parseMapV2, sealedDropTile } from '@skirm/engine/v2';
 import { SkirmMatchAbi } from '@skirm/fhevm/generated';
+import { BlockFloor } from '@skirm/shared';
 import { Contract, JsonRpcProvider, type ContractRunner } from 'ethers';
 import { zamaConfig } from '@/lib/zama/config';
 import { isZeroHandle, publicDecrypt, type Hex } from '@/lib/zama/fhe';
 import type { Team } from '@/lib/realtime/protocol';
 import { trackTx } from '@/lib/zama/steps';
+import { readAfter } from '@/lib/zama/fresh';
 
 /** Drop values SkirmMatch draws per match (DROP_SLOTS). */
 export const DROP_SLOTS = 3;
@@ -44,10 +46,13 @@ export interface RevealTxs {
 
 /** The SkirmMatch calls this feature needs (an interface, so tests can fake the chain). */
 export interface RandomnessApi {
-  read(key: Hex): Promise<ChainRandomness>;
+  /** At `blockTag` (a receipt's block) when given, so a read right after a transaction reflects it. */
+  read(key: Hex, blockTag?: number): Promise<ChainRandomness>;
   txs(key: Hex): Promise<RevealTxs>;
   revealDrop(key: Hex, slot: number): Promise<void>;
   finalizeDrop(key: Hex, slot: number, abiEncodedClearValue: Hex, decryptionProof: Hex): Promise<void>;
+  /** The block of the latest transaction this api sent (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
 }
 
 type Tx = { wait: () => Promise<unknown> };
@@ -61,12 +66,14 @@ export function readOnlyRunner(): JsonRpcProvider {
 /** SkirmMatch's randomness through ethers: reads on `runner`, writes signed by it (a JsonRpcSigner). */
 export function randomnessApi(runner: ContractRunner, address: string): RandomnessApi {
   const c = new Contract(address, SkirmMatchAbi, runner);
+  const floor = new BlockFloor();
   const send = async (fn: string, ...args: unknown[]) => {
-    await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>);
+    floor.note((await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>)).receipt);
   };
   return {
-    async read(key) {
-      const r = (await c.getFunction('randomness')(key)) as {
+    floor,
+    async read(key, blockTag) {
+      const r = (await c.getFunction('randomness')(key, ...(blockTag ? [{ blockTag }] : []))) as {
         seedHandle: string;
         dropHandles: string[];
         seed: bigint;
@@ -180,9 +187,14 @@ export async function driveDropReveals(o: DriveOptions): Promise<ChainRandomness
   const sleep = o.sleep ?? defaultSleep;
   let idle = 0;
   let last = '';
+  let sent = o.api.floor?.block;
   for (;;) {
     if (o.signal?.aborted) throw new Error('aborted');
-    const r = await o.api.read(o.key);
+    // After this tab's own revealDrop or finalizeDrop, read at its block: a lagging node would still
+    // say the slot is unrequested and the loop would send the same transaction again.
+    const fresh = o.api.floor?.block;
+    const r = fresh !== sent ? await readAfter((t) => o.api.read(o.key, t), fresh, { sleep }) : await o.api.read(o.key);
+    sent = fresh;
     const action = nextDropAction(r, now(), o.slots);
     o.onUpdate?.(r, action);
     if (action.kind === 'done') return r;

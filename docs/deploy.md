@@ -51,7 +51,7 @@ The layout follows System Architecture, everything in `us-central1`. One project
 | Postgres | Supabase project `dzbiuvcfwegxyavzemfe` (staging) | reached through the Supavisor session pooler over TLS ("Database (Supabase)" below); the old Cloud SQL instance is kept for rollback (Appendix) |
 | Redis | Memorystore for Redis `skirm-redis-<env>` | Basic, 1 GiB, `maxmemory-policy=noeviction` (BullMQ) |
 | Maps | Cloud Storage | bucket `<project>-<env>-maps` (for later; maps are bundled) |
-| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below) |
+| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below), `<env>-zama-drip-key` (api only: the Sepolia test ETH drip's `ZAMA_DRIP_KEY`; see Zama Protocol below) |
 | Skill vault key | Cloud KMS | key ring `skill-vault`, key `skill-prompt-kek-<env>` (`SKILL_KEK_KMS`) |
 | Images | Artifact Registry | repo `skirm`, tagged with the commit |
 | Runtime identity | service account `skirm-run-<env>` | reads only `<env>-*` secrets |
@@ -182,7 +182,7 @@ Repository variables (Settings → Secrets and variables → Actions → Variabl
 
 ### Zama Protocol (Sepolia)
 
-The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, earned cosmetic drops, and skill royalties once `SkillRoyalties` is deployed) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer) and `ZAMA_LADDER_MATCHMAKING`.
+The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, earned cosmetic drops, and skill royalties once `SkillRoyalties` is deployed) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer), `ZAMA_LADDER_MATCHMAKING`, and for the test ETH drip `ZAMA_DRIP_WEI` (wei per drip, default `500000000000000`, 0.0005 ETH) and `ZAMA_DRIP_DAILY_CAP` (drips per 24 hours, default 50).
 
 The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets, reports to the private ladder, grants earned cosmetic drops and accrues skill royalties after ranked wins. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
 
@@ -190,6 +190,16 @@ The operator key settles sealed matches, commits benchmark seeds, runs the predi
 printf %s "$OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-operator-key --data-file=-
 gh variable set ZAMA_ENABLED --body 1
 gh workflow run deploy.yml -f services=all
+```
+
+**Test ETH drip ("Get started on Sepolia").** The api sends a small amount of Sepolia ETH (`POST /zama/drip`) to a signed-in player's linked EVM address, once a day per account and per address, up to `ZAMA_DRIP_DAILY_CAP` drips a day, so a first-time player or judge can pay gas without hunting for a faucet. It pays from the `<env>-zama-drip-key` secret (`ZAMA_DRIP_KEY`, api only), a fresh Sepolia key used for nothing else. Without that secret it falls back to the operator key (then both pay from one account, and the api and realtime may race for a nonce now and then), and without either the drip is off and the web card links the public faucet. Each drip pays a 0.002 gwei tip and at most twice the base fee, so 0.1 Sepolia ETH covers about 200 drips at the default 0.0005 ETH. Fund the drip address (the api logs it at start: `zama: test ETH drip on, from 0x…`; or `cast wallet address --private-key …` locally) from a public faucet, and top it up when the api starts answering `drip_empty`.
+
+```bash
+cast wallet new                     # a fresh key; keep only the private key, in Secret Manager
+printf %s "$DRIP_PRIVATE_KEY" | gcloud secrets create $ENV-zama-drip-key --data-file=-
+gh variable set ZAMA_DRIP_DAILY_CAP --body 50     # optional
+gh variable set ZAMA_DRIP_WEI --body 500000000000000   # optional
+gh workflow run deploy.yml -f services=api
 ```
 
 Earned cosmetic drops (`CosmeticDrops`) are **not deployed yet**: deploy the contract with `DEPLOY_CONTRACTS=CosmeticDrops npm run deploy:sepolia -w @skirm/fhevm` (optionally `DROPS_OPERATOR`, default the match operator), commit `deployments/sepolia.json` and `generated/index.ts`, and push. No new repository variable or secret: the address ships in `packages/fhevm/generated`, realtime grants with the existing `<env>-zama-operator-key`, and until the contract is deployed the drop routes answer 404 and the "Drops 🔒" shelf says drops are not live yet.

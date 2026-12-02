@@ -149,11 +149,14 @@ export class PrivateLadderSync {
       const txHash = await operator.report(matchId, a, b, winner);
       log.info(`v2 match ${matchId}: private ladder reported (${winner ?? 'draw'}) in ${txHash}`);
     }
+    // Read the players at the report's block: a lagging node would show no tier pending and the old
+    // tier would be cached.
+    const after = operator.floor?.block;
     // One player's failed reveal does not hold up the other's.
     let failed: unknown;
     for (const p of [players.A, players.B]) {
       try {
-        await this.cacheTier(p.accountId, p.address!);
+        await this.cacheTier(p.accountId, p.address!, after);
       } catch (err) {
         failed = err;
       }
@@ -162,8 +165,8 @@ export class PrivateLadderSync {
   }
 
   /** Reveals the address's pending tier, if any, and caches it on the account while it is still linked to it. */
-  private async cacheTier(accountId: string, address: string): Promise<void> {
-    const p = await this.operator.player(address);
+  private async cacheTier(accountId: string, address: string, blockTag?: number): Promise<void> {
+    const p = await this.operator.player(address, blockTag);
     const tier = p.tierPending ? await this.operator.revealTier(address) : p.tier;
     const row = await this.repos.accounts.get(accountId);
     if (row?.evmAddress === address) await this.repos.accounts.setLadderTier(accountId, tier);
