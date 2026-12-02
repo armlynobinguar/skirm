@@ -2,11 +2,14 @@
 //
 // - encryptU64 / encryptU8: an encrypted input bound to (contract, user), passed to the contract as
 //   `externalEuint64` / `externalEuint8` plus the input proof.
-// - userDecrypt: the user signs an EIP-712 request with a throwaway keypair; the KMS re-encrypts the
-//   handles (which the user must hold ACL access to) to that key and the SDK decrypts locally.
+// - userDecrypt: the user signs an EIP-712 request with a throwaway keypair (once per session, see
+//   session.ts); the KMS re-encrypts the handles (which the user must hold ACL access to) to that key
+//   and the SDK decrypts locally.
 // - publicDecrypt: handles a contract marked publicly decryptable (FHE.makePubliclyDecryptable).
 import type { FhevmInstance } from '@zama-fhe/relayer-sdk/web';
-import { trackRelayer, trackStep } from './steps';
+import { zamaConfig } from './config';
+import { ensureDecryptSession } from './session';
+import { trackRelayer } from './steps';
 
 export type Hex = `0x${string}`;
 
@@ -80,6 +83,8 @@ export async function encryptU8s(instance: Instance, contract: string, user: str
 /** What the decrypt request needs from a wallet signer (an ethers JsonRpcSigner fits). */
 export interface TypedDataSigner {
   getAddress(): Promise<string>;
+  /** An ethers signer's provider: used to key the decrypt session by chain. */
+  readonly provider?: { getNetwork?(): Promise<{ chainId: bigint | number }> } | null;
   signTypedData(
     domain: Record<string, unknown>,
     types: Record<string, Array<{ name: string; type: string }>>,
@@ -92,53 +97,10 @@ export interface HandleRef {
   contractAddress: string;
 }
 
-/** Days a signed user-decrypt authorisation stays valid (so Reveal does not prompt every time). */
-export const DECRYPT_AUTH_DAYS = 1;
-
-interface DecryptAuth {
-  publicKey: string;
-  privateKey: string;
-  signature: string;
-  startTimestamp: number;
-  durationDays: number;
-}
-
-/** In-memory signed authorisations, keyed by user + sorted contract list (gone on reload). */
-const authCache = new Map<string, DecryptAuth>();
-
-/** Sorted, de-duplicated, lower-cased contract list (the EIP-712 request covers this set). */
-export function contractSet(refs: readonly HandleRef[]): string[] {
-  return [...new Set(refs.map((r) => r.contractAddress.toLowerCase()))].sort();
-}
-
-export function authIsFresh(auth: Pick<DecryptAuth, 'startTimestamp' | 'durationDays'>, nowSec: number): boolean {
-  // Renew a minute early so a request never reaches the KMS with an expired window.
-  return nowSec < auth.startTimestamp + auth.durationDays * 86_400 - 60;
-}
-
-async function decryptAuth(instance: Instance, signer: TypedDataSigner, user: string, contracts: string[]): Promise<DecryptAuth> {
-  const key = `${user.toLowerCase()}|${contracts.join(',')}`;
-  const nowSec = Math.floor(Date.now() / 1000);
-  const cached = authCache.get(key);
-  if (cached && authIsFresh(cached, nowSec)) return cached;
-
-  const { publicKey, privateKey } = instance.generateKeypair();
-  const eip712 = instance.createEIP712(publicKey, contracts, nowSec, DECRYPT_AUTH_DAYS);
-  const signature = await trackStep('sign', () =>
-    signer.signTypedData(
-      eip712.domain as unknown as Record<string, unknown>,
-      { UserDecryptRequestVerification: [...eip712.types.UserDecryptRequestVerification] },
-      eip712.message as unknown as Record<string, unknown>,
-    ),
-  );
-  const auth = { publicKey, privateKey, signature: signature.replace(/^0x/, ''), startTimestamp: nowSec, durationDays: DECRYPT_AUTH_DAYS };
-  authCache.set(key, auth);
-  return auth;
-}
-
-/** Forgets signed decrypt authorisations (on wallet change or disconnect). */
-export function clearDecryptAuth(): void {
-  authCache.clear();
+/** The signer's chain id (an ethers signer knows it), else the configured chain (Sepolia). */
+async function chainIdOf(signer: TypedDataSigner): Promise<number> {
+  const net = await signer.provider?.getNetwork?.();
+  return net ? Number(net.chainId) : zamaConfig.chainId;
 }
 
 /**
@@ -150,15 +112,15 @@ export async function userDecrypt(instance: Instance, signer: TypedDataSigner, r
   let clear: Record<string, bigint | boolean | Hex> = {};
   if (live.length > 0) {
     const user = await signer.getAddress();
-    const contracts = contractSet(live);
-    const auth = await decryptAuth(instance, signer, user, contracts);
+    // One signature per session (lib/zama/session): only the first reveal prompts the wallet.
+    const auth = await ensureDecryptSession(instance, signer, user, await chainIdOf(signer), live.map((r) => r.contractAddress));
     clear = await trackRelayer('decrypt', () =>
       instance.userDecrypt(
         live.map((r) => ({ handle: r.handle, contractAddress: r.contractAddress })),
         auth.privateKey,
         auth.publicKey,
         auth.signature,
-        contracts,
+        auth.contracts,
         user,
         auth.startTimestamp,
         auth.durationDays,
