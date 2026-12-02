@@ -76,3 +76,14 @@ The home screen keeps a first steps checklist:
 5. Play another player, casual or ranked.
 
 Start with [Writing your first skill](/docs/writing-your-first-skill), then read [How a match works](/docs/how-a-match-works) before your first match against a person.
+
+## Get started on Sepolia
+
+The confidential features (sealed loadouts, cSKIRM stakes, sealed auctions, predictions) run on Sepolia, so they need an EVM wallet with a little test ETH for gas and some cSKIRM. The **Get started on Sepolia** card on the sign-in page and on [Credits](/account/credits) walks through it, and each step reads its state live from the chain:
+
+1. **Connect a wallet on Sepolia.** Any browser wallet such as MetaMask. The card switches it to Sepolia, adding the network if needed.
+2. **Link the address to your account.** One signed message, no gas. Sealed auctions and the drip use it.
+3. **Get test ETH for gas.** Signed in with a linked address, press **Get test ETH**: skirm sends a small amount (0.0005 ETH by default), once a day per account and per address. An address that already holds more than that gets nothing. If the drip is out for the day, use the [public Sepolia faucet](https://cloud.google.com/application/web3/faucet/ethereum/sepolia).
+4. **Claim test cSKIRM** from the token's own faucet. Your balance is encrypted: only you can reveal it on [Credits](/account/credits).
+
+On Credits the card hides itself once every step is done. Test ETH and cSKIRM have no value.

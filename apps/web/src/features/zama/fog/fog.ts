@@ -9,10 +9,10 @@
 // it, the other's call reverts harmlessly. At the end the whole board opens the same way.
 import { FogSkirmAbi } from '@skirm/fhevm/generated';
 import {
+  BlockFloor,
   FOG_NO_TILE,
   retryRead,
   verifyFogGame,
-  waitForHandles,
   withFreshKmsProof,
   type FogCheck,
   type FogOutcome,
@@ -26,6 +26,7 @@ import { zamaConfig, type HexAddress } from '@/lib/zama/config';
 import { publicDecrypt, userDecrypt, type EncryptedInputs, type Hex, type TypedDataSigner } from '@/lib/zama/fhe';
 import { ZamaWalletError } from '@/lib/zama/wallet';
 import { trackTx } from '@/lib/zama/steps';
+import { estimateFresh, waitForSetHandles } from '@/lib/zama/fresh';
 
 export const FOG_STATUSES = ['none', 'waiting', 'playing', 'ended', 'cancelled'] as const;
 export type FogStatus = (typeof FOG_STATUSES)[number];
@@ -109,21 +110,26 @@ export function fogAddress(): HexAddress {
   return address;
 }
 
-/** The contract calls the screen needs (an interface, so tests can fake the chain). */
+/**
+ * The contract calls the screen needs (an interface, so tests can fake the chain). Reads take an
+ * optional `blockTag` (a receipt's block) so a read right after a transaction reflects it.
+ */
 export interface FogApi {
-  read(id: bigint): Promise<FogGame>;
+  read(id: bigint, blockTag?: number): Promise<FogGame>;
   create(opponent: string, moveWindowS: number, enc: EncryptedInputs): Promise<bigint>;
   join(id: bigint, enc: EncryptedInputs): Promise<void>;
   move(id: bigint, enc: EncryptedInputs): Promise<void>;
   cancel(id: bigint): Promise<void>;
   claimTimeout(id: bigint): Promise<void>;
-  roundHandles(id: bigint): Promise<Hex[]>;
+  roundHandles(id: bigint, blockTag?: number): Promise<Hex[]>;
   finalizeRound(id: bigint, clear: Hex, proof: Hex): Promise<void>;
   playerView(id: bigint, side: FogSide): Promise<FogViewHandles>;
   outcomes(id: bigint, rounds: number): Promise<FogOutcome[]>;
-  revealHandles(id: bigint): Promise<Hex[]>;
+  revealHandles(id: bigint, blockTag?: number): Promise<Hex[]>;
   finalizeGameReveal(id: bigint, clear: Hex, proof: Hex): Promise<void>;
   replay(id: bigint): Promise<FogRevealed>;
+  /** The block of the latest transaction this api sent (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
 }
 
 type Tx = { wait: () => Promise<{ logs: readonly Log[] } | null> };
@@ -163,11 +169,18 @@ export function parseGame(id: bigint, g: RawGame): FogGame {
 /** FogSkirm through ethers: reads on `runner`, writes signed by it (a JsonRpcSigner). */
 export function fogApi(runner: ContractRunner, address: string = fogAddress()): FogApi {
   const c = new Contract(address, FogSkirmAbi, runner);
+  const floor = new BlockFloor();
   const call = <T>(fn: string, ...args: unknown[]) => c.getFunction(fn)(...args) as Promise<T>;
-  const send = async (fn: string, ...args: unknown[]) => (await trackTx(() => call<Tx>(fn, ...args))).receipt?.logs ?? [];
+  const send = async (fn: string, ...args: unknown[]) => {
+    const { receipt } = await trackTx(() => call<Tx>(fn, ...args));
+    floor.note(receipt);
+    return receipt?.logs ?? [];
+  };
+  const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
   const hex = (h: unknown) => String(h) as Hex;
   return {
-    read: async (id) => parseGame(id, await call<RawGame>('getGame', id)),
+    floor,
+    read: async (id, blockTag) => parseGame(id, await call<RawGame>('getGame', id, ...at(blockTag))),
     async create(opponent, moveWindowS, enc) {
       const logs = await send('createGame', opponent || ZeroAddress, moveWindowS, enc.handles[0], enc.handles[1], enc.inputProof);
       for (const log of logs) {
@@ -185,13 +198,14 @@ export function fogApi(runner: ContractRunner, address: string = fogAddress()): 
     join: async (id, enc) => void (await send('joinGame', id, enc.handles[0], enc.handles[1], enc.inputProof)),
     async move(id, enc) {
       const args = [id, enc.handles[0], enc.inputProof] as const;
-      // A real revert (not your turn, game over) still fails here, before anything is sent.
-      const estimate = (await c.getFunction('submitMove').estimateGas(...args)) as bigint;
+      // A real revert (game over) still fails here, before anything is sent. NotYourTurn from a node
+      // that has not seen the join or the last round's finalize yet is asked again a few times.
+      const estimate = (await estimateFresh(() => c.getFunction('submitMove').estimateGas(...args))) as bigint;
       await send('submitMove', ...args, { gasLimit: fogMoveGasLimit(estimate) });
     },
     cancel: async (id) => void (await send('cancelGame', id)),
     claimTimeout: async (id) => void (await send('claimTimeout', id)),
-    roundHandles: async (id) => (await call<unknown[]>('roundHandles', id)).map(hex),
+    roundHandles: async (id, blockTag) => (await call<unknown[]>('roundHandles', id, ...at(blockTag))).map(hex),
     finalizeRound: async (id, clear, proof) => void (await send('finalizeRound', id, clear, proof)),
     async playerView(id, side) {
       const v = await call<{ tile: string; carrying: string; hit: string; senseVial: string; senseRival: string; trapsPlaced: string[]; trapsLive: string[] }>(
@@ -217,7 +231,7 @@ export function fogApi(runner: ContractRunner, address: string = fogAddress()): 
       }
       return out;
     },
-    revealHandles: async (id) => (await call<unknown[]>('revealHandles', id)).map(hex),
+    revealHandles: async (id, blockTag) => (await call<unknown[]>('revealHandles', id, ...at(blockTag))).map(hex),
     finalizeGameReveal: async (id, clear, proof) => void (await send('finalizeGameReveal', id, clear, proof)),
     async replay(id) {
       const r = await call<{ traps: bigint[][]; vialCol: bigint; finalTiles: bigint[]; moves: bigint[][] }>('replay', id);
@@ -277,7 +291,7 @@ export async function finalizePendingRound(api: FogApi, instance: PublicInstance
   const g = await retryRead(() => api.read(id));
   if (g.status !== 'playing' || !g.awaitingReveal) return false;
   // A lagging RPC node can hand back zero handles just after the resolving move; the relayer won't decrypt those.
-  const handles = [...(await waitForHandles(() => api.roundHandles(id)))];
+  const handles = [...(await waitForSetHandles((t) => api.roundHandles(id, t), { minBlock: api.floor?.block }))];
   try {
     // A rejected KMS proof (KMSInvalidSigner) is fetched again and resent.
     await withFreshKmsProof(
@@ -287,7 +301,7 @@ export async function finalizePendingRound(api: FogApi, instance: PublicInstance
     return true;
   } catch (e) {
     // Lost the race: the rival's tab already finalized it.
-    const after = await retryRead(() => api.read(id));
+    const after = await retryRead(() => api.read(id, api.floor?.block));
     if (after.roundsPlayed > g.roundsPlayed) return false;
     throw e;
   }
@@ -298,7 +312,7 @@ export async function revealEndedGame(api: FogApi, instance: PublicInstance, id:
   const g = await retryRead(() => api.read(id));
   if (g.status !== 'ended') throw new Error(`Game ${id} has not ended (${g.status}).`);
   if (!g.revealed) {
-    const handles = [...(await waitForHandles(() => api.revealHandles(id)))];
+    const handles = [...(await waitForSetHandles((t) => api.revealHandles(id, t), { minBlock: api.floor?.block }))];
     try {
       await withFreshKmsProof(
         () => publicDecrypt(instance, handles),
