@@ -15,7 +15,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { qk, useMe } from '@/lib/api/queries';
 import { useApi } from '@/lib/services';
 import { zamaConfig } from '@/lib/zama/config';
-import { clearDecryptAuth, type Hex } from '@/lib/zama/fhe';
+import { type Hex } from '@/lib/zama/fhe';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { trackStep } from '@/lib/zama/steps';
 import { connectEvmWallet, restoreEvmWallet, type EvmConnection } from '@/lib/zama/wallet';
@@ -24,6 +24,7 @@ import { linkMessage } from '@/features/zama/auctions/auctions';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
 import { contractUrl, dropsApi, openDrop, peekRarity, rarityLabel, rarityMatchesTable, readMyDrops, shortId, txUrl, type ChainDrop, type DropsApi } from './drops';
 import s from './drops.module.css';
+import { useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 const DROPS_KEY = ['zama', 'drops'] as const;
 
@@ -48,6 +49,8 @@ export function DropsShelf({ api: injected }: DropsShelfProps) {
   const [conn, setConn] = useState<EvmConnection | null>(null);
   const [drops, setDrops] = useState<ChainDrop[] | null>(null);
   const [peeked, setPeeked] = useState<Record<string, number>>({});
+  // Lock (or an account / chain switch) hides what was decrypted here.
+  useHideOnLock(() => setPeeked({}));
   const [verify, setVerify] = useState<Record<string, { granted: string | null; claimed: string | null } | 'loading'>>({});
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -88,7 +91,6 @@ export function DropsShelf({ api: injected }: DropsShelfProps) {
   const connect = () =>
     run('connect', async () => {
       const c = await connectEvmWallet();
-      clearDecryptAuth();
       setPeeked({});
       setConn(c);
       await refresh(c);

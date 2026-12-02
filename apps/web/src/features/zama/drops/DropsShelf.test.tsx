@@ -22,7 +22,7 @@ const m = vi.hoisted(() => ({
 vi.mock('@/lib/zama/config', () => ({
   zamaConfig: { enabled: true, chainId: 11155111, rpcUrl: '', explorerUrl: 'https://sepolia.etherscan.io', contracts: { drops: CONTRACT } },
 }));
-vi.mock('@/lib/zama/wallet', () => ({ restoreEvmWallet: m.restore, connectEvmWallet: m.connect, ZamaWalletError: Error }));
+vi.mock('@/lib/zama/wallet', () => ({ getInjectedProvider: () => null, restoreEvmWallet: m.restore, connectEvmWallet: m.connect, ZamaWalletError: Error }));
 vi.mock('@/lib/zama/relayer', () => ({ getFhevmInstance: m.getFhevmInstance }));
 vi.mock('@/lib/zama/fhe', async (orig) => ({
   ...(await orig<typeof import('@/lib/zama/fhe')>()),
