@@ -6,6 +6,7 @@ vi.mock('@/lib/zama/config', () => ({
   zamaConfig: { enabled: true, chainId: 11155111, rpcUrl: '', explorerUrl: '', contracts: { credits: null, match: null, fog: null, auction: null } },
 }));
 
+import { lockDecryptSession } from '@/lib/zama/session';
 import { auctionAddress, auctionPhase, auctionSkillRef, closeAndFinalize, countdown, parseAuction, revealMyBid, roleOf, sealedBidsLabel, type AuctionApi, type ChainAuction } from './auctions';
 
 const H = (n: number) => `0x${n.toString(16).padStart(64, '0')}` as `0x${string}`;
@@ -153,5 +154,21 @@ describe('revealMyBid', () => {
 
     (api.bidOf as ReturnType<typeof vi.fn>).mockResolvedValueOnce(H(0));
     expect(await revealMyBid(instance, signer, api, CONTRACT, 1n)).toBeNull();
+  });
+
+  it('reveals again without asking the wallet to sign again', async () => {
+    lockDecryptSession();
+    const userDecrypt = vi.fn(async (refs: { handle: string }[]) => ({ [refs[0]!.handle]: 25_000_000n }));
+    const instance = {
+      generateKeypair: () => ({ publicKey: 'pk', privateKey: 'sk' }),
+      createEIP712: () => ({ domain: {}, types: { UserDecryptRequestVerification: [] }, message: {} }),
+      userDecrypt,
+    } as never;
+    const signer = { getAddress: async () => ME, signTypedData: vi.fn(async () => '0x5157') };
+    const api = fakeApi([auction()]);
+    expect(await revealMyBid(instance, signer, api, CONTRACT, 1n)).toBe(25_000_000n);
+    expect(await revealMyBid(instance, signer, api, CONTRACT, 1n)).toBe(25_000_000n);
+    expect(signer.signTypedData).toHaveBeenCalledTimes(1);
+    expect(userDecrypt).toHaveBeenCalledTimes(2);
   });
 });
