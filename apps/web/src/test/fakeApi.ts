@@ -139,6 +139,10 @@ const METHODS: (keyof ApiClient)[] = [
   'syncBacking',
   'relayStatus',
   'relay',
+  'evmLink',
+  'linkEvm',
+  'zamaDrops',
+  'fulfilDrop',
 ];
 
 export function createFakeApi(overrides: Partial<ApiClient> = {}): FakeApi {

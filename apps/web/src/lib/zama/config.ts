@@ -26,6 +26,8 @@ export interface ZamaConfig {
     predictions?: HexAddress | null;
     /** PrivateLadder: each player's encrypted rating. */
     ladder?: HexAddress | null;
+    /** CosmeticDrops: earned cosmetic drops, rarity drawn on chain and sealed (not deployed yet). */
+    drops?: HexAddress | null;
   };
   /**
    * The Zama ACL on Sepolia. A holder shares one value with one address by calling its
@@ -59,6 +61,7 @@ export const zamaConfig: ZamaConfig = {
     benchmarks: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BENCHMARK_ADDRESS) ?? sepolia.contracts.BenchmarkSeeds,
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
     ladder: parseAddress(process.env.NEXT_PUBLIC_ZAMA_LADDER_ADDRESS) ?? sepolia.contracts.PrivateLadder,
+    drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
   },
   acl: parseAddress(process.env.NEXT_PUBLIC_ZAMA_ACL_ADDRESS) ?? SEPOLIA_ACL,
 };
