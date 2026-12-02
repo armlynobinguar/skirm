@@ -17,6 +17,7 @@ import type {
   ZamaHealthMonitor,
   CosmeticsChain,
   DepositVerifier,
+  DropsReader,
   ExternalTurnStore,
   SafePostOptions,
   SafePostResult,
@@ -119,6 +120,11 @@ export interface ApiDeps {
    * registers. Absent: the /zama/auctions routes answer 404 (the EVM address link still works).
    */
   auctions?: AuctionReader;
+  /**
+   * Earned cosmetic drops on Sepolia (ZAMA_ENABLED, CosmeticDrops deployed): reads a claimed drop's
+   * public rarity to grant its item. Absent: the /zama/drops routes answer 404.
+   */
+  drops?: DropsReader;
   /** Zama network health for GET /zama/health (ZAMA_ENABLED). Absent: the route answers 404. */
   zamaHealth?: Pick<ZamaHealthMonitor, 'report'>;
   /** Benchmarks queued at mint and buyers' trials (the worker plays them). */

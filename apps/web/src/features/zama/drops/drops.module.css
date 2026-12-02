@@ -1,0 +1,52 @@
+/* "Drops 🔒" shelf in the arena style editor (NEXT_PUBLIC_ZAMA_ENABLED). Tokens only. */
+
+.shelf {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-3); flex-wrap: wrap; }
+.h3 { margin: 0; font: 700 15px/22px var(--font-sans); }
+.chain { font: 600 12px/16px var(--font-mono); color: var(--ink-muted); }
+.note { margin: 0; font-size: 13px; line-height: 18px; color: var(--ink-muted); }
+.muted { color: var(--ink-muted); font-size: 12px; line-height: 16px; }
+.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; }
+.linkRow { display: flex; gap: var(--space-2); flex-wrap: wrap; align-items: center; justify-content: space-between; }
+.list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.drop {
+  background: var(--panel);
+  border-radius: var(--radius-2);
+  box-shadow: var(--elev-1);
+  padding: var(--space-2) var(--space-3);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+  justify-content: space-between;
+}
+.dropMain { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sealed { font: 700 14px/20px var(--font-sans); color: var(--ink-muted); letter-spacing: 0.02em; }
+.rarity { font: 800 14px/20px var(--font-sans); }
+.rarity[data-rarity='1'] { color: var(--water); }
+.rarity[data-rarity='2'] { color: var(--violet); }
+.rarity[data-rarity='3'] { color: var(--amber); }
+.item { font: 600 13px/18px var(--font-sans); }
+.verifyLink {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: 600 12px/16px var(--font-sans);
+  color: var(--ink-muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+.verify { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); font-size: 12px; line-height: 16px; }
+.verify a { color: inherit; text-decoration: underline; }
+.odds { border-collapse: collapse; font-size: 12px; line-height: 16px; width: 100%; max-width: 320px; }
+.odds caption { text-align: left; color: var(--ink-muted); padding-bottom: var(--space-1); }
+.odds th, .odds td { text-align: left; padding: 2px var(--space-2) 2px 0; }
+.odds td { font-family: var(--font-mono); }
+.error { margin: 0; font-size: 13px; line-height: 18px; color: var(--critical); }
