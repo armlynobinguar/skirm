@@ -17,6 +17,7 @@ import { matchAddress, sealedMatchKey, sideOf } from '@/features/zama/sealed/sea
 import { revealPayout, stakesApi, type ChainEscrow, type ChainSettlement, type Payout, type StakesApi } from './stakes';
 import s from './stakes.module.css';
 import { SealBadge, WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 export interface StakePayoutProps {
   matchId: string;
@@ -47,6 +48,8 @@ export function StakePayout({ matchId, team, api: injected }: StakePayoutProps) 
   const [escrow, setEscrow] = useState<ChainEscrow | null>(null);
   const [settled, setSettled] = useState<ChainSettlement | null>(null);
   const [payout, setPayout] = useState<Payout | 'unpaid' | null>(null);
+  // Lock (or an account / chain switch) hides what was revealed here.
+  useHideOnLock(() => setPayout(null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -151,6 +154,7 @@ export function StakePayout({ matchId, team, api: injected }: StakePayoutProps) 
         )
       ) : null}
       <WhoCanSee topic="stakes" />
+      <RevealSession />
       {error ? (
         <p className={s.error} role="alert">
           {error}

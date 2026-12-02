@@ -29,6 +29,7 @@ import {
 import { FogBoard } from './FogBoard';
 import s from './fog.module.css';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { RevealSession } from '@/features/zama/privacy/RevealSession';
 
 /** The relayer SDK calls the screen uses (encrypt, user and public decryption). */
 export type FogInstance = Parameters<typeof encryptU8s>[0] & Parameters<typeof decryptView>[0] & Parameters<typeof finalizePendingRound>[1];
@@ -144,7 +145,7 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only on a new round
   }, [api, gameId, roundsPlayed]);
 
-  // Decrypt my view once per round (one wallet signature per session, cached by lib/zama/fhe).
+  // Decrypt my view once per round (one wallet signature per session: lib/zama/session).
   const wantKey = game && side !== null && (game.status === 'playing' || game.status === 'ended') ? `${game.roundsPlayed}:${game.status}` : null;
   const decryptNow = useCallback(async () => {
     if (!game || side === null || decrypting.current) return;
@@ -360,6 +361,7 @@ export function FogPlay({ gameId, address, contract, api, signer, instance, onLe
           ) : null}
         </p>
         <WhoCanSee topic="fog" />
+        <RevealSession />
       </section>
 
       <aside className={s.side}>

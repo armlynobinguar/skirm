@@ -11,6 +11,7 @@ import {
   RedisCostStore,
   RpcBackingTxReader,
   createAuctionReader,
+  createDropsReader,
   createZamaBadgeMinter,
   createNearAdapters,
   createQueue,
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
   const backingContract = process.env.BACKING_CONTRACT?.trim() || undefined;
 
   const auctions = createAuctionReader(process.env);
+  const drops = createDropsReader(process.env);
   // Achievement badges on Sepolia: only with ZAMA_ENABLED, SkirmBadges deployed and an operator key.
   const zamaBadges = createZamaBadgeMinter(process.env);
   const deps: ApiDeps = {
@@ -102,6 +104,8 @@ async function main(): Promise<void> {
       : {}),
     // Sealed skill auctions on Sepolia: only with ZAMA_ENABLED and SkillAuction deployed.
     ...(auctions ? { auctions } : {}),
+    // Earned cosmetic drops on Sepolia: only with ZAMA_ENABLED and CosmeticDrops deployed.
+    ...(drops ? { drops } : {}),
     // Soulbound achievement badges with an encrypted stat (SkirmBadges); else the NEAR badges above.
     ...(zamaBadges ? { zamaBadges } : {}),
     benchmarkQueue,

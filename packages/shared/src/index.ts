@@ -28,4 +28,5 @@ export * from './match-predictions';
 export * from './kms-proof';
 export * from './chain-read';
 export * from './private-ladder';
+export * from './cosmetic-drops';
 export * from './zama-badges';
