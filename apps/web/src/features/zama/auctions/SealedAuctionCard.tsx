@@ -11,6 +11,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { SealedAuctionCard as Card } from '@/lib/api/zamaTypes';
 import { zamaConfig } from '@/lib/zama/config';
 import { encryptU64, formatUnits6, isZeroHandle } from '@/lib/zama/fhe';
+import { readAfter } from '@/lib/zama/fresh';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet } from '@/lib/zama/wallet';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
@@ -135,13 +136,15 @@ export function SealedAuctionCard({ card, contract, api: injected, address: fixe
       const me = conn.address.toLowerCase();
       setAddress(me);
       const instance = await getFhevmInstance(conn.eip1193);
-      await fn({ api: injected ?? auctionApi(conn.signer, contract), me, instance, signer: conn.signer });
+      const writer = injected ?? auctionApi(conn.signer, contract);
+      await fn({ api: writer, me, instance, signer: conn.signer });
+      // Read back at the block the action landed in: the public RPC may lag the wallet's by a block.
       const api = reader.current!;
-      setChain(await api.get(id));
-      const h = await api.bidOf(id, me);
+      const [a, h, r] = await readAfter((t) => Promise.all([api.get(id, t), api.bidOf(id, me, t), api.refunded(id, me, t)]), writer.floor?.block);
+      setChain(a);
       setHasBid(!isZeroHandle(h));
       setBidHandle(h);
-      setRefunded(await api.refunded(id, me));
+      setRefunded(r);
     } catch (e) {
       setError(errorMessage(e));
     } finally {

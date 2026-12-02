@@ -2,7 +2,7 @@
 // S01 Sign in (/). The first screen, over the arena: the pitch, a one-line explainer, one main call
 // to action (a free practice match) with sign-in under it, a gameplay clip and the season's pulse.
 // Below: the showreel (real bot-vs-bot matches played in the browser, no sign-in), the Zama strip
-// when NEXT_PUBLIC_ZAMA_ENABLED is on, and the three-part pitch (write a skill, the crew plays it,
+// when NEXT_PUBLIC_ZAMA_ENABLED is on (with the "Get started on Sepolia" checklist), and the three-part pitch (write a skill, the crew plays it,
 // ranked results: the private ladder on Sepolia, or NEAR when config.near.enabled) with links to
 // /verify and the season ladder, both open without sign-in.
 //
@@ -35,6 +35,7 @@ import { DAILY_FREE_ALLOWANCE } from '@/lib/constants';
 import { routes } from '@/lib/routes';
 import { zamaConfig } from '@/lib/zama/config';
 import { ArenaCanvas } from '@/features/arena/ArenaCanvas';
+import { ZamaOnboardingSlot } from '@/features/zama/onboarding/ZamaOnboardingSlot';
 import { Showreel } from './Showreel';
 
 /** The NEAR network the app talks to (NEXT_PUBLIC_NEAR_NETWORK), as shown in the badge (NEAR on only). */
@@ -366,6 +367,7 @@ export function SignInScreen() {
                 Try Fog Skirm
               </Link>
             </div>
+            <ZamaOnboardingSlot />
           </section>
         ) : null}
 

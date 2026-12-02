@@ -4,6 +4,13 @@
 // Relayer calls (encrypting needs its proof checked, decrypting goes to the KMS) retry on their own
 // when the relayer or the network fails, then ask the player through the progress panel. A wallet
 // request or a transaction is never repeated here: that could send it twice.
+//
+// A lagging RPC node (a public Sepolia RPC is several nodes behind one URL) can answer from a block
+// before the transaction just mined. The waits on it (lib/zama/fresh, and a send whose estimate
+// reverted on that stale state, retried before the wallet is asked) show as "Waiting for the
+// network…" instead of an error.
+import { retryStale } from '@skirm/shared';
+
 export type ZamaStep = 'encrypt' | 'sign' | 'confirm' | 'decrypt';
 export const ZAMA_STEPS: readonly ZamaStep[] = ['encrypt', 'sign', 'confirm', 'decrypt'];
 
@@ -16,9 +23,11 @@ export interface ZamaProgressState {
   retry: number;
   /** A relayer call that kept failing: the player picks. */
   failed: { step: ZamaStep; retry(): void; giveUp(): void } | null;
+  /** Waits under way for a lagging RPC node to catch up (the panel says "Waiting for the network…"). */
+  syncing: number;
 }
 
-const IDLE: ZamaProgressState = { active: [], done: [], retry: 0, failed: null };
+const IDLE: ZamaProgressState = { active: [], done: [], retry: 0, failed: null, syncing: 0 };
 /** How long the finished steps stay on screen once nothing runs. */
 export const STEPS_LINGER_MS = 2_500;
 /** Waits before the automatic relayer retries. */
@@ -63,7 +72,30 @@ export async function trackStep<T>(step: ZamaStep, fn: () => Promise<T>): Promis
       1,
     );
     set({ active: running.map((r) => r.step), ...(ok && !state.done.includes(step) ? { done: [...state.done, step] } : {}) });
-    if (!running.length) linger = setTimeout(() => set(IDLE), ok ? STEPS_LINGER_MS : 0);
+    if (!running.length && !state.syncing) linger = setTimeout(() => set(IDLE), ok ? STEPS_LINGER_MS : 0);
+  }
+}
+
+/**
+ * Runs `run`, giving it an `onWait` to call when it starts waiting on a lagging RPC node: from the
+ * first call until `run` settles the panel shows "Waiting for the network…". Nothing shows when the
+ * first read was fresh.
+ */
+export async function trackNetworkWait<T>(run: (onWait: () => void) => Promise<T>): Promise<T> {
+  let waiting = false;
+  const onWait = () => {
+    if (waiting) return;
+    waiting = true;
+    clearTimeout(linger);
+    set({ syncing: state.syncing + 1 });
+  };
+  try {
+    return await run(onWait);
+  } finally {
+    if (waiting) {
+      set({ syncing: Math.max(0, state.syncing - 1) });
+      if (!running.length && !state.syncing) linger = setTimeout(() => set(IDLE), STEPS_LINGER_MS);
+    }
   }
 }
 
@@ -112,9 +144,14 @@ export function trackRelayer<T>(step: ZamaStep, fn: () => Promise<T>, waits: rea
   });
 }
 
-/** Sends a transaction (the wallet asks) and waits for it; returns the transaction and its receipt. */
+/**
+ * Sends a transaction (the wallet asks) and waits for it; returns the transaction and its receipt.
+ * When the gas estimate reverts on state a lagging node has not updated yet (WrongStatus right after
+ * the previous step's transaction), the send is tried again a few times: the estimate runs before
+ * the wallet is asked, so nothing was signed or sent. A revert once mined is never retried.
+ */
 export async function trackTx<T extends { wait(): Promise<unknown> }>(send: () => Promise<T>): Promise<{ tx: T; receipt: Awaited<ReturnType<T['wait']>> }> {
-  const tx = await trackStep('sign', send);
+  const tx = await trackNetworkWait((onWait) => trackStep('sign', () => retryStale(send, { onWait })));
   const receipt = (await trackStep('confirm', () => tx.wait())) as Awaited<ReturnType<T['wait']>>;
   return { tx, receipt };
 }
