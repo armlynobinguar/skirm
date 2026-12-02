@@ -6,12 +6,13 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,SecretMissions; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SecretMissions; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
- * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, or `SecretMissions` to add
- * the daily secret missions, not deployed yet), CREDITS_OWNER (defaults to the
+ * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, `CosmeticDrops` to add
+ * the earned cosmetic drops, not deployed yet, or `SecretMissions` to add the daily secret missions,
+ * not deployed yet), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
  *
@@ -39,6 +40,10 @@
  * LADDER_OPERATOR (reports off-chain ranked matches and asks isCloseMatch; default MATCH_OPERATOR,
  * else the deployer) and LADDER_MATCH_WINDOW (the rating gap isCloseMatch calls close, 25..1000;
  * default 200).
+ *
+ * CosmeticDrops (earned cosmetic drops, not deployed yet: `DEPLOY_CONTRACTS=CosmeticDrops`) takes
+ * DROPS_OPERATOR (grants the drops; default MATCH_OPERATOR, else the deployer; the realtime server
+ * holds its key as ZAMA_OPERATOR_PRIVATE_KEY).
  *
  * SecretMissions (not deployed yet) takes MISSIONS_OPERATOR (opens each day's mission and submits the
  * ranked metrics; default MATCH_OPERATOR, else the deployer; the server holds its key as
@@ -121,6 +126,8 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
         window,
       ];
     }
+    case "CosmeticDrops":
+      return [envAddress("DROPS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
     case "SecretMissions":
       return [envAddress("MISSIONS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
   }

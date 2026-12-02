@@ -10,6 +10,7 @@ import {
   RedisExternalTurnStore,
   createQueue,
   createRedis,
+  createDropGranter,
   createLadderOperator,
   createSecretMissionOperator,
   createMatchSettler,
@@ -91,6 +92,9 @@ async function bootstrap(): Promise<void> {
     // isCloseMatch pairing check. Null when off.
     privateLadder: createLadderOperator(process.env, log),
     ladderMatchmaking: ladderMatchmakingFrom(process.env),
+    // Earned cosmetic drops (ZAMA_ENABLED, CosmeticDrops deployed, the same operator key): a drop is
+    // granted on every 5th ranked win of a player with a linked address. Null when off.
+    cosmeticDrops: createDropGranter(process.env, log),
     // Secret missions (ZAMA_ENABLED, SecretMissions deployed, the same operator key): each stored ranked
     // match's metric is encrypted and submitted for players with a linked address. Null when off.
     secretMissions: createSecretMissionOperator(process.env, log),

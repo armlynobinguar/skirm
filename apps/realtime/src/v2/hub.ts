@@ -78,6 +78,7 @@ import { sleep, type QueueTiming, type Scheduler } from '../timing';
 import { LedgerV2Credits, v2HoldId } from './credits';
 import { ExternalBrain, isExternalBrain, type WebhookPost } from './external';
 import { DEFAULT_V2_TIMING, TEAMS, V2Match, crewLimitOf, type V2BanError, type V2CommandError, type V2CommandInput, type V2ControlError, type V2Finish, type V2MatchDeps, type V2MatchEnd, type V2Playbook, type V2Roster, type V2Setup, type V2Side, type V2SkillMeta, type V2Timing } from './match';
+import { CosmeticDropSync } from './drops';
 import { PrivateLadderSync } from './ladder';
 import { SecretMissionSync } from './missions';
 import { MatchMarkets } from './predictions';
@@ -169,6 +170,8 @@ export interface V2HubDeps {
   predictions?: PredictionOperator | null;
   /** The private ladder (ZAMA_ENABLED, operator key set): ranked results reported on chain, optional pairing check. Absent: none. */
   ladder?: PrivateLadderSync | null;
+  /** Earned cosmetic drops (ZAMA_ENABLED, CosmeticDrops deployed, operator key set): granted on ranked win milestones. Absent: none. */
+  drops?: CosmeticDropSync | null;
   /** Secret missions (ZAMA_ENABLED, operator key set): each stored ranked match's metric is submitted on chain. Absent: none. */
   missions?: SecretMissionSync | null;
   log: Logger;
@@ -1142,6 +1145,7 @@ export class V2Hub {
     const settled = this.settleSealed(end, match, stored);
     this.resolveMarket(end, stored, settled);
     this.reportLadder(end, match, stored, settled);
+    this.grantDrop(end, match, stored);
     this.submitMissions(end, match, stored ? row : null);
     if (end.result && !stored) {
       log.error(`v2 match ${end.matchId}: result not stored (${row ? `row is ${row.status}` : 'record failed'}), ending it void`);
@@ -1259,6 +1263,16 @@ export class V2Hub {
     this.track(missions.afterMatch(end.matchId, row, at));
   }
 
+  /**
+   * A stored ranked win may earn the winner a cosmetic drop (every DROP_MILESTONE_WINS-th ranked win,
+   * with a linked address), granted on chain in the background.
+   */
+  private grantDrop(end: V2MatchEnd, match: V2Match, stored: boolean): void {
+    const drops = this.deps.drops;
+    if (!drops || !match.setup.ranked || !stored || !end.result || end.result.winner === 'draw') return;
+    this.track(drops.afterRankedWin(end.matchId, match.setup.sides[end.result.winner].accountId));
+  }
+
   /** A campaign match's result for its player; a cleared chapter grants its rewards (logged, never fatal). */
   private async recordCampaign(matchId: string, c: { accountId: string; missionId: string }, result: MatchResult): Promise<void> {
     const { repos, log } = this.deps;
@@ -1325,6 +1339,7 @@ export class V2Hub {
   async close(): Promise<void> {
     this.closing = true;
     this.deps.ladder?.stop();
+    this.deps.drops?.stop();
     this.deps.missions?.stop();
     this.matchmaker.stop();
     this.matchmaker.clear();

@@ -182,17 +182,19 @@ Repository variables (Settings → Secrets and variables → Actions → Variabl
 
 ### Zama Protocol (Sepolia)
 
-The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, secret missions) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer), `ZAMA_LADDER_MATCHMAKING` and `ZAMA_MISSIONS_POLL_MS` (worker, secret missions).
+The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, earned cosmetic drops, secret missions) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer), `ZAMA_LADDER_MATCHMAKING` and `ZAMA_MISSIONS_POLL_MS` (worker, secret missions).
 
 **Secret missions need a contract deploy first.** `SecretMissions` is not deployed yet: run `DEPLOY_CONTRACTS=SecretMissions npm run deploy:sepolia -w @skirm/fhevm` (with `MISSIONS_OPERATOR` set to the operator account, or left to default to `MATCH_OPERATOR`), commit `deployments/sepolia.json` and `generated/index.ts`, and the next deploy turns the worker poller, the realtime submissions and the home hub card on. No new repository variable or secret: it uses `ZAMA_ENABLED` and the existing `<env>-zama-operator-key`.
 
-The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets, reports to the private ladder and opens and feeds the secret missions. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
+The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets, reports to the private ladder, grants earned cosmetic drops and opens and feeds the secret missions. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
 
 ```bash
 printf %s "$OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-operator-key --data-file=-
 gh variable set ZAMA_ENABLED --body 1
 gh workflow run deploy.yml -f services=all
 ```
+
+Earned cosmetic drops (`CosmeticDrops`) are **not deployed yet**: deploy the contract with `DEPLOY_CONTRACTS=CosmeticDrops npm run deploy:sepolia -w @skirm/fhevm` (optionally `DROPS_OPERATOR`, default the match operator), commit `deployments/sepolia.json` and `generated/index.ts`, and push. No new repository variable or secret: the address ships in `packages/fhevm/generated`, realtime grants with the existing `<env>-zama-operator-key`, and until the contract is deployed the drop routes answer 404 and the "Drops 🔒" shelf says drops are not live yet.
 
 After changing a variable or a secret, run the deploy workflow by hand with `services=all`: the default `services=auto` redeploys only the pieces whose files changed, so a new value would wait for the next commit that touches each service (the web image built for a commit is reused, so a new `SAMPLE_MATCH_ID` lands with the next commit deployed with `services=web` or `all`).
 
