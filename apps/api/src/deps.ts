@@ -16,6 +16,7 @@ import type {
   BenchmarkJobData,
   CosmeticsChain,
   DepositVerifier,
+  DropsReader,
   ExternalTurnStore,
   SafePostOptions,
   SafePostResult,
@@ -119,6 +120,11 @@ export interface ApiDeps {
    * registers. Absent: the /zama/auctions routes answer 404 (the EVM address link still works).
    */
   auctions?: AuctionReader;
+  /**
+   * Earned cosmetic drops on Sepolia (ZAMA_ENABLED, CosmeticDrops deployed): reads a claimed drop's
+   * public rarity to grant its item. Absent: the /zama/drops routes answer 404.
+   */
+  drops?: DropsReader;
   /**
    * Agent rentals with sealed prices on Sepolia (ZAMA_ENABLED, AgentRentals deployed): checks the
    * offers owners post and the `Rented` events that grant passes. Absent: /zama/rentals answers 404.

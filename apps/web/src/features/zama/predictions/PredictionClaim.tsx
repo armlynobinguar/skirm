@@ -15,6 +15,7 @@ import { explorerUrl, readOnlyRunner } from '@/features/zama/randomness/randomne
 import { marketOdds, oddsLabel, predictionsApi, revealMine, type ChainMarket, type MyPrediction, type PredictionsApi, type RevealedPrediction } from './predictions';
 import s from './predictions.module.css';
 import { SealBadge, WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 export interface PredictionClaimProps {
   matchId: string;
@@ -33,6 +34,8 @@ export function PredictionClaim({ matchId, names, api: injected, contract: fixed
   const [address, setAddress] = useState<string | null>(fixedAddress ?? null);
   const [mineH, setMineH] = useState<MyPrediction | null>(null);
   const [mine, setMine] = useState<RevealedPrediction | null>(null);
+  // Lock (or an account / chain switch) hides what was revealed here.
+  useHideOnLock(() => setMine(null));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [tx, setTx] = useState<string | null>(null);
@@ -115,6 +118,7 @@ export function PredictionClaim({ matchId, names, api: injected, contract: fixed
         <span className={s.muted}>{market.predictors} sealed</span>
       </div>
       <WhoCanSee topic="predictions" />
+      <RevealSession />
       {market.totalA + market.totalB > 0n ? (
         <dl className={s.pool}>
           {(['A', 'B'] as const).map((t) => (

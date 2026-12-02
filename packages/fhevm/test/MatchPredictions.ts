@@ -357,6 +357,51 @@ describe("MatchPredictions", function () {
     });
   });
 
+  describe("rounding remainder", function () {
+    /** The market's own cSKIRM balance: only the contract holds its ACL, so read it with the mock's debugger. */
+    async function escrow(): Promise<bigint> {
+      const handle = await credits.confidentialBalanceOf(address);
+      if (handle === ethers.ZeroHash) return 0n;
+      return fhevm.debugger.decryptEuint(FhevmType.euint64, handle);
+    }
+
+    // Each winner's winnings are FHE.div(stake * losing, winning), rounded down, so the winners'
+    // winnings can add up to less than the losing total. The difference stays in the contract:
+    // there is no sweep, so it can't be withdrawn (the contract is deployed; this pins the behaviour).
+    it("leaves the rounded-down remainder (1 base unit here) in the contract after every claim", async function () {
+      const stakeA = 10n * UNIT; // alice, team A
+      const stakeC = 20n * UNIT; // carol, team A
+      const stakeB = 7n * UNIT; //  bob, team B (loses)
+      await open();
+      await predict(alice, A, stakeA);
+      await predict(carol, A, stakeC);
+      await predict(bob, B, stakeB);
+      await closeAndReveal();
+      await (await market.connect(server).resolve(KEY, 0)).wait();
+
+      const winning = stakeA + stakeC;
+      const losing = stakeB;
+      const expA = predictionPayout(stakeA, true, winning, losing, FEE_BPS);
+      const expC = predictionPayout(stakeC, true, winning, losing, FEE_BPS);
+      // 7e6 * 10e6 / 30e6 = 2,333,333.3 and 7e6 * 20e6 / 30e6 = 4,666,666.6, both rounded down.
+      expect(expA.winnings).to.eq(2_333_333n);
+      expect(expC.winnings).to.eq(4_666_666n);
+      const remainder = losing - expA.winnings - expC.winnings;
+      expect(remainder).to.eq(1n); // 0.000001 cSKIRM
+
+      expect(await escrow()).to.eq(winning + losing);
+      expect(await claim(alice)).to.eq(expA.payout);
+      expect(await claim(carol)).to.eq(expC.payout);
+      expect(await claim(bob)).to.eq(0n);
+      // The fee is cut from the winnings and sent to the treasury, so it doesn't change the remainder.
+      expect(await balanceOf(treasury)).to.eq(expA.fee + expC.fee);
+      expect(await escrow()).to.eq(remainder);
+      // Everyone has claimed; nothing else pays out of a resolved market.
+      await expect(market.connect(alice).claim(KEY)).to.be.revertedWithCustomError(market, "AlreadyClaimed");
+      expect(await escrow()).to.eq(remainder);
+    });
+  });
+
   describe("winner from SkirmMatch", function () {
     const SEALED = matchKey("mat_sealed_1");
     let playerA: HardhatEthersSigner;
