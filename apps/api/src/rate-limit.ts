@@ -90,6 +90,7 @@ const STRICT: readonly [string, RegExp][] = [
   ['POST', /^\/achievements\/[^/]+\/badge$/],
   ['POST', /^\/tournaments$/],
   ['POST', /^\/relay$/],
+  ['POST', /^\/zama\/drip$/],
 ];
 
 export function bucketOf(method: string, path: string): 'strict' | 'general' {

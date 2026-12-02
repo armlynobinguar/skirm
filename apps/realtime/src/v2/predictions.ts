@@ -69,7 +69,9 @@ export class MatchMarkets {
     this.closeAndReveal(matchId, run);
     if (settled) run.chain = run.chain.then(() => settled.then(() => undefined, () => undefined));
     this.step(matchId, run, `resolved (${winner ?? 'draw'})`, async () => {
-      const m = await this.operator.read(matchId);
+      // At the operator's last block (the totals reveal): a lagging node would still say Closed and
+      // the market would never be resolved.
+      const m = await this.operator.read(matchId, this.operator.floor?.block);
       if (m.status !== 'revealed') return null;
       return this.operator.resolve(matchId, winner);
     });
@@ -89,7 +91,10 @@ export class MatchMarkets {
     this.step(matchId, run, 'totals revealed', async () => {
       // An empty market is void at close: nothing to reveal. Right after the close, a lagging RPC
       // node can still say Open, so wait until it shows the close (Closed, or Void when empty).
-      const m = await waitForChain(() => this.operator.read(matchId), (x) => x.status !== 'open', { what: 'the prediction market to close' });
+      const m = await waitForChain((t) => this.operator.read(matchId, t), (x) => x.status !== 'open', {
+        what: 'the prediction market to close',
+        minBlock: this.operator.floor?.block,
+      });
       if (m.status !== 'closed') return null;
       const r = await this.operator.revealTotals(matchId);
       this.log.info(`v2 match ${matchId}: prediction pool A ${r.totalA} / B ${r.totalB} (${m.predictors} sealed predictions)`);

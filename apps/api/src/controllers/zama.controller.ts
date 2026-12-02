@@ -7,6 +7,8 @@
 //   PUT  /zama/evm-link    { address, signature } links it (personal_sign of evmLinkMessage)
 //   GET  /zama/auctions    ?skillId=             registered auctions (public; open first)
 //   POST /zama/auctions    { skillId, version, auctionId }  registers the caller's on-chain auction
+//   GET  /zama/drip                              the test ETH drip: on or off, amount, next allowed
+//   POST /zama/drip                              sends test ETH to the caller's linked address
 //   GET  /zama/sponsor                           gas sponsorship status for the caller's linked address
 //   POST /zama/sponsor/relay { target, data, deadline, signature, authorization? }  sponsors one call
 //   GET  /zama/drops                             the caller's earned drops already turned into items
@@ -17,6 +19,11 @@
 // (deps.drops). The EVM link works either way. The sponsor routes are off (status
 // `{ enabled: false }`, relay 404 `sponsor_disabled`) unless deps.sponsor is set: ZAMA_ENABLED,
 // ZAMA_SPONSOR_KEY and the deployed delegate (docs/gas-sponsorship.md).
+//
+// The drip ("Get started on Sepolia") is on with ZAMA_ENABLED and a drip key (deps.drip); off, GET
+// says `enabled: false` and POST answers 404 `drip_disabled`. One drip per account and per address
+// a day and a global daily cap (ZamaDripsRepo: 429 `drip_cooldown` / `drip_daily_cap`); an address
+// that already holds more than one drip gets nothing (`status: 'funded'`, no slot used).
 //
 // Cosmetic drops (CosmeticDrops.sol) are earned on ranked win milestones, never bought: realtime
 // grants them on chain, the player peeks at and opens them from their wallet, and the fulfil route
@@ -82,6 +89,7 @@ function sponsorStatus(code: SponsorError['code']): number {
   return 422;
 }
 
+const dripDisabled = () => new ApiError(404, 'drip_disabled', 'the test ETH drip is not enabled on this server');
 const disabled = () => new ApiError(404, 'auctions_disabled', 'sealed auctions are not enabled on this server');
 const dropsDisabled = () => new ApiError(404, 'drops_disabled', 'cosmetic drops are not enabled on this server');
 
@@ -114,6 +122,57 @@ export class ZamaController {
     const res = await this.deps.repos.accounts.linkEvmAddress(account.id, b.address);
     if (!res.ok) throw new ApiError(409, 'evm_address_taken', 'this address is linked to another account');
     return { address: b.address.toLowerCase() };
+  }
+
+  @Get('drip')
+  async dripStatus(@CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const drip = this.deps.drip;
+    if (!drip) return { enabled: false };
+    const next = await this.deps.repos.drips.nextAt(account.id, account.evmAddress ?? null, this.now());
+    return {
+      enabled: true,
+      amountWei: drip.amountWei.toString(),
+      address: account.evmAddress ?? null,
+      nextAt: next && next > this.now() ? next.toISOString() : null,
+    };
+  }
+
+  @Post('drip')
+  @HttpCode(200)
+  async sendDrip(@CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const drip = this.deps.drip;
+    if (!drip) throw dripDisabled();
+    const address = account.evmAddress;
+    if (!address) throw new ApiError(422, 'evm_link_required', 'link an EVM address first');
+    const { repos } = this.deps;
+    let balance: bigint;
+    let reserve: bigint;
+    try {
+      [balance, reserve] = await Promise.all([drip.sender.balanceOf(address), drip.sender.balanceOf(drip.sender.address)]);
+    } catch {
+      throw new ApiError(503, 'chain_unavailable', 'Sepolia RPC is unavailable, try again');
+    }
+    // Already enough for many confidential transactions: keep the drip for someone who needs it.
+    if (balance > drip.amountWei) return { status: 'funded', address, balanceWei: balance.toString() };
+    // The drip wallet keeps at least one more drip's worth for gas and the next player.
+    if (reserve < drip.amountWei * 2n)
+      throw new ApiError(503, 'drip_empty', 'the test ETH drip is empty, use the public faucet');
+    const row = await repos.drips.reserve({ accountId: account.id, address, amountWei: drip.amountWei, dailyCap: drip.dailyCap, now: this.now() });
+    let txHash: string;
+    try {
+      ({ txHash } = await drip.sender.send(address, drip.amountWei));
+    } catch {
+      await repos.drips.markFailed(row.id);
+      throw new ApiError(503, 'chain_unavailable', 'the drip could not be sent, try again');
+    }
+    await repos.drips.markSent(row.id, txHash);
+    return { status: 'sent', address, amountWei: drip.amountWei.toString(), txHash };
+  }
+
+  private now(): Date {
+    return this.deps.now?.() ?? new Date();
   }
 
   @Get('auctions')

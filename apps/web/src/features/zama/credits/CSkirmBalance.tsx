@@ -4,12 +4,14 @@
 // The balance is an ERC-7984 ciphertext on Sepolia: the page only ever sees its handle until the
 // holder presses Reveal, signs an EIP-712 user-decrypt request (once per session, see RevealSession) and the Zama KMS re-encrypts it to a
 // key that lives in this tab. "Get test credits" calls the token's rate-limited faucet.
+import { StaleChainError, isStaleRevert } from '@skirm/shared';
 import { Button, Icon } from '@skirm/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
 import { formatUnits6, isZeroHandle, userDecryptUint, type Handle } from '@/lib/zama/fhe';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet, type EvmConnection } from '@/lib/zama/wallet';
+import { readAfter } from '@/lib/zama/fresh';
 import { claimFaucet, creditsAddress, formatWait, readBalanceHandle, readFaucet, shortAddress, type FaucetStatus } from './credits';
 import s from './credits.module.css';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
@@ -21,6 +23,9 @@ type Busy = null | 'connect' | 'reveal' | 'faucet';
 export function errorMessage(e: unknown): string {
   const err = e as { code?: unknown; shortMessage?: unknown; message?: unknown } | null;
   if (err?.code === 4001 || err?.code === 'ACTION_REJECTED') return 'The request was rejected in the wallet.';
+  // A lagging RPC node that never caught up while we waited: say so instead of a raw revert.
+  if (e instanceof StaleChainError) return e.message;
+  if (isStaleRevert(e)) return 'The network has not caught up with the last transaction yet. Wait a few seconds and try again.';
   if (typeof err?.shortMessage === 'string') return err.shortMessage;
   if (typeof err?.message === 'string') return err.message;
   return 'Something went wrong. Try again.';
@@ -40,9 +45,15 @@ export function CSkirmBalance() {
   // Lock (or an account / chain switch) hides the balance again.
   useHideOnLock(() => setRevealed(null));
 
-  /** Re-reads the balance handle and faucet state; a new handle hides the old revealed value. */
-  const refresh = useCallback(async (c: EvmConnection) => {
-    const [h, f] = await Promise.all([readBalanceHandle(c.provider, c.address), readFaucet(c.provider, c.address)]);
+  /**
+   * Re-reads the balance handle and faucet state; a new handle hides the old revealed value. After a
+   * claim, `minBlock` (its receipt's block) keeps a lagging node from showing the old balance.
+   */
+  const refresh = useCallback(async (c: EvmConnection, minBlock?: number) => {
+    const [h, f] = await readAfter(
+      (blockTag) => Promise.all([readBalanceHandle(c.provider, c.address, blockTag), readFaucet(c.provider, c.address, blockTag)]),
+      minBlock,
+    );
     if (handleRef.current !== h) setRevealed(null);
     handleRef.current = h;
     setHandle(h);
@@ -112,8 +123,8 @@ export function CSkirmBalance() {
   const claim = () =>
     run('faucet', async () => {
       if (!conn) return;
-      await claimFaucet(conn.signer);
-      await refresh(conn);
+      const { block } = await claimFaucet(conn.signer);
+      await refresh(conn, block);
     });
 
   const wait = faucet ? formatWait(faucet.availableAt, now) : null;
