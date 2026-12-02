@@ -11,6 +11,7 @@ import {
   RedisCostStore,
   RpcBackingTxReader,
   createAuctionReader,
+  createDropsReader,
   createGasSponsor,
   createNearAdapters,
   createQueue,
@@ -56,6 +57,7 @@ async function main(): Promise<void> {
   const backingContract = process.env.BACKING_CONTRACT?.trim() || undefined;
 
   const auctions = createAuctionReader(process.env);
+  const drops = createDropsReader(process.env);
   // Off unless ZAMA_ENABLED, ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS are set.
   const sponsor = createGasSponsor(process.env, console, new RedisSponsorCounters(queueRedis));
   const deps: ApiDeps = {
@@ -102,6 +104,8 @@ async function main(): Promise<void> {
       : {}),
     // Sealed skill auctions on Sepolia: only with ZAMA_ENABLED and SkillAuction deployed.
     ...(auctions ? { auctions } : {}),
+    // Earned cosmetic drops on Sepolia: only with ZAMA_ENABLED and CosmeticDrops deployed.
+    ...(drops ? { drops } : {}),
     // Gas-sponsored first transactions (EIP-7702): only once the delegate is deployed and a key is set.
     ...(sponsor ? { sponsor } : {}),
     benchmarkQueue,

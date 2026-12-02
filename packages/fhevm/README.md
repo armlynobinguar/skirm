@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `CosmeticDrops` (**not deployed yet**) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
 | `SkirmSponsoredDelegate` | **Not deployed yet.** EIP-7702 delegate for gas-sponsored calls: the player's EOA runs it, so skirm's sponsor can pay the gas while the game contracts still see the player as `msg.sender` (input proofs, ACL, operators). Only a call the EOA signed (EIP-712, per-account nonce, deadline) runs. See below and [docs/gas-sponsorship.md](../../docs/gas-sponsorship.md). |
 
 ## Setup
@@ -579,6 +580,49 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## CosmeticDrops: earned drops, rarity sealed until you open it (not deployed yet)
+
+**Goal.** Reward play with a cosmetic whose rarity nobody can pick or know in advance, skirm
+included, and let the player decide whether it ever goes public. A drop is **earned** (every 5th
+ranked win), never bought: the contract takes no payment and the shop has no drops to sell.
+
+**Lifecycle** (`Status`): `None → Sealed → Opening → Claimed`. A drop the player never opens stays
+`Sealed` for good.
+
+| Call | Who | What |
+| --- | --- | --- |
+| `grant(dropId, player)` | the `operator` (realtime server) | Draws `roll = FHE.randEuint8()` and `rarity` from it under FHE (`ge` against the three public thresholds, then a `select` chain). ACL: this contract and `player` only, not the operator. `dropId = keccak256("skirm-drop:<accountId>:ranked-wins:<n>")` (`dropIdPreimage` in packages/shared): a known id reverts `AlreadyGranted`, so a milestone earns one drop. Emits `Granted(dropId, player, rollHandle, rarityHandle)`. |
+| peek | the player, off chain | User-decrypts `rarityHandle(dropId)` (EIP-712 request, the KMS re-encrypts to a key in the tab). Nothing changes on chain. |
+| `claim(dropId)` | the player only, once | `makePubliclyDecryptable` on the roll and the rarity; emits `ClaimStarted(dropId, player, handles)`. A second claim reverts `WrongStatus`; anyone else reverts `NotPlayer`. |
+| `finalizeClaim(dropId, abiEncodedClearValues, decryptionProof)` | anyone | `FHE.checkSignatures` over `claimHandles(dropId)` = (roll, rarity), then checks `rarity == rarityOf(roll)` and stores both; emits `Claimed(dropId, player, roll, rarity)`. |
+
+**Odds** (public constants, `odds()`): one uniform roll 0..255 per drop; Common is rolls 0..159
+(160/256 = 62.5%), Rare 160..223 (25%), Epic 224..247 (9.375%), Legendary 248..255 (3.125%).
+`rarityOf(roll)` is the same mapping in plaintext, so every claimed drop is checkable: read
+`getDrop(dropId)` (or the `Claimed` event) and recompute the rarity from the stored roll; the roll
+itself came through the KMS proof. The tests also run 256 draws on the mock and check every rarity
+against the table and the spread against the odds.
+
+**Item.** The server grants the item on `Claimed`: one the player does not own yet from the
+rarity's pool (`DROP_POOL` and `pickDropItem` in packages/shared/src/cosmetic-drops.ts), chosen by
+the drop id, so the pick is fixed and repeatable. If the player owns the whole rarity it moves up a
+rarity, then down.
+
+**Trust model.** The operator decides who earns a drop and when, never what is in it, and cannot
+read it. A player cannot re-roll (one draw per drop id) and cannot claim someone else's drop.
+
+**Gas and HCU** (FHEVM mock, `npx hardhat test test/CosmeticDrops.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `grant` (draws the roll, maps the rarity) | 382,713 | 344,128 | 240,000 |
+| `claim` (opens two handles) | 102,480 | 0 | 0 |
+| `finalizeClaim` (checks the KMS proof) | 98,153 | 0 | 0 |
+
+**Known limits.** A drop is only granted when the player has linked an EVM address by the time of
+the milestone win; wins before the link earn nothing on chain. That a drop exists and when it was
+granted is public (the transaction), just not what is in it.
+
 ## SkirmSponsoredDelegate: gas-sponsored calls (not deployed yet)
 
 A new player's first confidential actions shouldn't need Sepolia ETH. A forwarder (EIP-2771) or a
@@ -647,7 +691,13 @@ none: every market then takes the operator's result), `PREDICTIONS_OPERATOR` (de
 `ZAMA_OPERATOR_PRIVATE_KEY`), `TREASURY` and `PREDICTIONS_FEE_BPS` (fee on the winnings, at most
 1000; default `FEE_BPS`, else 0). Deploy it after SkirmMatch so it reads the right one. Realtime uses
 it with `ZAMA_ENABLED=1` and the key set; `ZAMA_PREDICTIONS_ADDRESS` /
-`NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS` override the address. To verify:
+`NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS` override the address.
+
+CosmeticDrops is **not deployed yet**. Deploy it with `DEPLOY_CONTRACTS=CosmeticDrops`; its
+constructor is `(operator)`: `DROPS_OPERATOR` (default `MATCH_OPERATOR`, else the deployer; realtime
+grants with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`). Realtime grants drops with
+`ZAMA_ENABLED=1` and the key set; the api reads claimed drops with `ZAMA_ENABLED=1`.
+`ZAMA_DROPS_ADDRESS` / `NEXT_PUBLIC_ZAMA_DROPS_ADDRESS` override the address. To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -656,6 +706,7 @@ npx hardhat verify --network sepolia <fogAddress>
 npx hardhat verify --network sepolia <auctionAddress> <creditsAddress> <treasury> <feeBps>
 npx hardhat verify --network sepolia <benchmarkSeedsAddress> <operator> <revealWindow>
 npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matchAddress> <operator> <treasury> <feeBps>
+npx hardhat verify --network sepolia <dropsAddress> <operator>
 ```
 
 ## Address + ABI export
