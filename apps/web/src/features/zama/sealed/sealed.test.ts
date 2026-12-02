@@ -1,3 +1,4 @@
+import { BlockFloor } from '@skirm/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/zama/config', () => ({
@@ -39,7 +40,7 @@ function fakeChain(init: Partial<ChainMatch> = {}) {
       if (m.status !== 'locked') throw new Error('WrongStatus');
       m.status = 'revealing';
     }),
-    revealHandles: vi.fn(async () => Array.from({ length: 18 }, (_, i) => `0x${String(i).padStart(64, '0')}` as const)),
+    revealHandles: vi.fn(async () => Array.from({ length: 18 }, (_, i) => `0x${String(i + 1).padStart(64, '0')}` as const)),
     finalize: vi.fn(async (_key, clear, proof) => {
       calls.push(`finalize:${clear}:${proof}`);
       m.status = 'revealed';
@@ -196,5 +197,51 @@ describe('sealLoadout', () => {
     await sealLoadout(base(chain.api, inst));
     expect(inst.publicDecrypt).toHaveBeenCalledTimes(2);
     expect(chain.m.status).toBe('revealed');
+  });
+
+  it('reads back at its own transactions’ blocks: a lagging node no longer stops the seal after the create', async () => {
+    const chain = fakeChain({ players: [ZERO, RIVAL], locked: [false, true] });
+    const floor = new BlockFloor();
+    let block = 10;
+    const behind: number[] = [];
+    // The real api notes each receipt's block; this fake lands every transaction in the next block.
+    const landed = <A extends unknown[]>(fn: (...a: A) => Promise<void>) =>
+      vi.fn(async (...a: A) => {
+        await fn(...a);
+        floor.note({ blockNumber: ++block });
+      });
+    const real = chain.api;
+    const api: SkirmMatchApi = {
+      ...real,
+      floor,
+      create: landed(real.create),
+      submit: landed(real.submit),
+      reveal: landed(real.reveal),
+      finalize: landed(real.finalize),
+      read: vi.fn(async (key, tag?: number) => {
+        // Unpinned reads come from a node that never saw the create: before, the flow stopped here
+        // with "Could not create the match on chain."
+        if (tag === undefined && behind.length === 0) return { ...(await real.read(key)), status: 'none' as const };
+        // The first read pinned to each new block hits a node that has not got it yet.
+        if (tag !== undefined && !behind.includes(tag)) {
+          behind.push(tag);
+          throw new Error('header not found');
+        }
+        return real.read(key);
+      }),
+    };
+    chain.set('none');
+    const out = await sealLoadout(base(api, fakeInstance()));
+    expect(out.status).toBe('revealed');
+    expect(chain.calls).toEqual(['create:10000000', 'submit:0:10', 'reveal', 'finalize:0xc1ea:0x9f00']);
+    expect(behind).toEqual([11, 12, 13, 14]);
+  });
+
+  it('stops when the player rejects the create in the wallet', async () => {
+    const chain = fakeChain();
+    chain.api.create = vi.fn(async () => {
+      throw Object.assign(new Error('user rejected action'), { code: 'ACTION_REJECTED' });
+    });
+    await expect(sealLoadout(base(chain.api, fakeInstance()))).rejects.toThrow('user rejected');
   });
 });
