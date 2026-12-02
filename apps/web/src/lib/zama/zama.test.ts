@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ensureSepolia, parseChainId, sepoliaChainParams, toHexChainId } from './chain';
 import { parseAddress } from './config';
 import {
-  authIsFresh,
   checkUint,
-  clearDecryptAuth,
-  contractSet,
   encryptU64,
   encryptU8,
   formatUnits6,
@@ -17,6 +14,7 @@ import {
   ZERO_HANDLE,
   type Handle,
 } from './fhe';
+import { lockDecryptSession, skirmContracts } from './session';
 
 const TOKEN = '0x00000000000000000000000000000000000000aA';
 const USER = '0x1111111111111111111111111111111111111111';
@@ -123,7 +121,7 @@ describe('encryption helpers', () => {
 
 describe('decryption helpers', () => {
   it('signs one EIP-712 request, then reuses it while fresh', async () => {
-    clearDecryptAuth();
+    lockDecryptSession();
     const inst = fakeInstance();
     const signer = fakeSigner();
     const refs = [
@@ -139,7 +137,7 @@ describe('decryption helpers', () => {
     );
     const args = inst.userDecrypt.mock.calls[0] as unknown[];
     expect(args[0]).toHaveLength(2); // the zero handle never goes to the relayer
-    expect(args.slice(1, 6)).toEqual(['priv', 'pub', 'sig', [TOKEN.toLowerCase()], USER]);
+    expect(args.slice(1, 6)).toEqual(['priv', 'pub', 'sig', [...skirmContracts(), TOKEN.toLowerCase()].sort(), USER]);
 
     await expect(userDecryptUint(inst, signer, { handle: H1, contractAddress: TOKEN })).resolves.toBe(42n);
     expect(signer.signTypedData).toHaveBeenCalledTimes(1);
@@ -153,7 +151,7 @@ describe('decryption helpers', () => {
   });
 
   it('rejects a non-integer result for userDecryptUint', async () => {
-    clearDecryptAuth();
+    lockDecryptSession();
     await expect(userDecryptUint(fakeInstance(), fakeSigner(), { handle: H2, contractAddress: TOKEN })).rejects.toThrow(TypeError);
   });
 
@@ -163,12 +161,6 @@ describe('decryption helpers', () => {
       abiEncodedClearValues: '0x07',
       decryptionProof: '0xproof',
     });
-  });
-
-  it('dedupes contract sets and expires authorisations', () => {
-    expect(contractSet([{ handle: H1, contractAddress: TOKEN }, { handle: H2, contractAddress: TOKEN.toLowerCase() }])).toEqual([TOKEN.toLowerCase()]);
-    expect(authIsFresh({ startTimestamp: 0, durationDays: 1 }, 86_400 - 61)).toBe(true);
-    expect(authIsFresh({ startTimestamp: 0, durationDays: 1 }, 86_400 - 60)).toBe(false);
   });
 
   it('formats 6-decimal base units', () => {

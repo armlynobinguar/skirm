@@ -479,7 +479,7 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
     ]
   },
   {
-    "tag": "0029_sealed_tournaments",
+    "tag": "0030_sealed_tournaments",
     "folderMillis": 1796110075980,
     "bps": true,
     "hash": "9198a963ac965625b1dbc25be3536494eea1665749c045ee40be132a4acdca57",

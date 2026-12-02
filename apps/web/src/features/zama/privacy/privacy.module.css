@@ -9,3 +9,8 @@
 .rows dt { font-weight: 700; }
 .rows dd { margin: 0; color: var(--ink-muted); }
 .key { margin: var(--space-2) 0 0; font-size: 12px; line-height: 16px; color: var(--ink-muted); }
+.session { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); font-size: 13px; line-height: 18px; }
+.sessionOpen { color: var(--good); font-weight: 600; }
+.lock { all: unset; cursor: pointer; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.lock:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.sessionError { color: var(--critical); }

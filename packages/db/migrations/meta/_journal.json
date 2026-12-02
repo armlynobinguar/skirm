@@ -206,10 +206,10 @@
       "breakpoints": true
     },
     {
-      "idx": 29,
+      "idx": 30,
       "version": "7",
       "when": 1796110075980,
-      "tag": "0029_sealed_tournaments",
+      "tag": "0030_sealed_tournaments",
       "breakpoints": true
     }
   ]
