@@ -7,7 +7,7 @@
 import { Button, Icon } from '@skirm/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
-import { clearDecryptAuth, isZeroHandle, userDecryptUint, type Hex } from '@/lib/zama/fhe';
+import { isZeroHandle, userDecryptUint, type Hex } from '@/lib/zama/fhe';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet, type EvmConnection } from '@/lib/zama/wallet';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
@@ -15,6 +15,7 @@ import { shortAddress } from '@/features/zama/credits/credits';
 import s from '@/features/zama/credits/credits.module.css';
 import { ShareValue } from '@/features/zama/disclosure/ShareValue';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { useHideOnLock } from '@/features/zama/privacy/RevealSession';
 import type { AclApi } from '@/features/zama/disclosure/disclosure';
 import { ladderAddress, ladderApi, tierName, type LadderApi, type LadderRecord } from './ladder';
 
@@ -33,6 +34,8 @@ export function PrivateRating({ api: injected, aclApi }: PrivateRatingProps) {
   const [record, setRecord] = useState<LadderRecord | null>(null);
   const [handle, setHandle] = useState<Hex | null>(null);
   const [revealed, setRevealed] = useState<bigint | null>(null);
+  // Lock (or an account / chain switch) hides the revealed rating again.
+  useHideOnLock(() => setRevealed(null));
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const handleRef = useRef<Hex | null>(null);
@@ -58,7 +61,6 @@ export function PrivateRating({ api: injected, aclApi }: PrivateRatingProps) {
       restoreEvmWallet()
         .then((c) => {
           if (!alive) return;
-          clearDecryptAuth();
           setConn(c);
           setRevealed(null);
           setRecord(null);

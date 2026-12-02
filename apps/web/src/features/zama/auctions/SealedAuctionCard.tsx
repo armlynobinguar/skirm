@@ -33,6 +33,7 @@ import s from './auctions.module.css';
 import { SealBadge, WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
 import { ShareValue } from '@/features/zama/disclosure/ShareValue';
 import { asAddress, type AclApi } from '@/features/zama/disclosure/disclosure';
+import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 export interface SealedAuctionCardProps {
   card: Card;
@@ -58,6 +59,8 @@ export function SealedAuctionCard({ card, contract, api: injected, address: fixe
   const [bidHandle, setBidHandle] = useState<`0x${string}` | null>(null);
   const [refunded, setRefunded] = useState(false);
   const [mine, setMine] = useState<bigint | null>(null);
+  // Lock (or an account / chain switch) hides what was revealed here.
+  useHideOnLock(() => setMine(null));
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -196,6 +199,7 @@ export function SealedAuctionCard({ card, contract, api: injected, address: fixe
       </p>
 
       <WhoCanSee topic="auction" />
+      <RevealSession />
 
       {phase === 'bidding' && role !== 'seller' ? (
         <div className={s.row}>

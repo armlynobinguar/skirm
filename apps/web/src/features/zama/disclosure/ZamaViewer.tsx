@@ -6,13 +6,14 @@
 import { Button, Icon } from '@skirm/ui';
 import { useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
-import { clearDecryptAuth, userDecryptUint, type Hex } from '@/lib/zama/fhe';
+import { userDecryptUint, type Hex } from '@/lib/zama/fhe';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet, type EvmConnection } from '@/lib/zama/wallet';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
 import { readOnlyRunner } from '@/features/zama/randomness/randomness';
 import { aclApi, DISCLOSURE, readCurrentHandle, type AclApi, type ShareLink } from './disclosure';
 import s from './disclosure.module.css';
+import { useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 export interface ZamaViewerProps {
   link: ShareLink | null;
@@ -33,6 +34,8 @@ export function ZamaViewer({ link, api: injected, currentHandle }: ZamaViewerPro
   const [access, setAccess] = useState<Access | null>(null);
   const [current, setCurrent] = useState<boolean | null>(null);
   const [value, setValue] = useState<bigint | null>(null);
+  // Lock (or an account / chain switch) hides the decrypted value again.
+  useHideOnLock(() => setValue(null));
   const [busy, setBusy] = useState<null | 'connect' | 'decrypt'>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -43,7 +46,6 @@ export function ZamaViewer({ link, api: injected, currentHandle }: ZamaViewerPro
       restoreEvmWallet()
         .then((c) => {
           if (!alive) return;
-          clearDecryptAuth();
           setValue(null);
           setConn(c);
         })
