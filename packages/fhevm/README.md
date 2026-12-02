@@ -535,7 +535,16 @@ stake with plaintext totals. Stakes are capped at `MAX_STAKE` (100,000 cSKIRM = 
 and markets at `MAX_PREDICTORS` (10,000), so a total is at most 1e15 and never wraps a `euint64`.
 `stake × losing` can still reach 1e26 > 2^64, so that one product is widened to `euint128`. The
 quotient is at most `losing`, so it fits back in `euint64`. `winnings × feeBps` stays under 2^64.
-Rounding is down, so the payouts never exceed the pool (the dust stays in the contract).
+Rounding is down, so the payouts never exceed the pool.
+
+**Rounding remainder.** Each winner's `winnings = stake × losing / winning` is an integer division
+under FHE, rounded down, so the winners' winnings can add up to slightly less than the losing total.
+The difference stays in the contract: less than 1 base unit per winning predictor, so at most
+(winners − 1) base units per market. The fee doesn't add to it: it is cut from each winner's rounded winnings and sent to the
+treasury. `MatchPredictions` has no sweep or withdraw function, so the remainder can't be taken out
+by anyone, the owner included; it is locked for good. A void market has no remainder (every stake is
+refunded in full). `test/MatchPredictions.ts` ("rounding remainder") pins it: stakes of 10 and 20
+cSKIRM against 7 leave exactly 1 base unit in the contract after every claim.
 
 **What stays hidden, from whom.**
 
@@ -566,7 +575,7 @@ The resolved `claim` is the heaviest call: the 128-bit scalar multiply and divid
 and it stays under the per-transaction limits (20M global HCU, 5M depth).
 
 **Known limits.** Spectators see the count of predictions, and who predicted from the transaction
-senders. Payouts round down, and the dust stays in the contract. The close tick is enforced by the
+senders. Payouts round down, and the remainder stays in the contract for good (see *Rounding remainder*). The close tick is enforced by the
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
