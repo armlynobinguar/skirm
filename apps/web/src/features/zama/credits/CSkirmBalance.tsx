@@ -2,20 +2,21 @@
 // cSKIRM confidential balance (credits page, behind NEXT_PUBLIC_ZAMA_ENABLED).
 //
 // The balance is an ERC-7984 ciphertext on Sepolia: the page only ever sees its handle until the
-// holder presses Reveal, signs an EIP-712 user-decrypt request and the Zama KMS re-encrypts it to a
-// key that lives in this tab. "Get test credits" calls the token's rate-limited faucet. While the
-// Zama network is slow or down (useZamaNetwork), a line says so, so a slow reveal reads as the network
-// and not as a broken button.
+// holder presses Reveal, signs an EIP-712 user-decrypt request (once per session, see RevealSession) and
+// the Zama KMS re-encrypts it to a key that lives in this tab. "Get test credits" calls the token's
+// rate-limited faucet. While the Zama network is slow or down (useZamaNetwork), a line says so, so a
+// slow reveal reads as the network and not as a broken button.
 import { Button, Icon } from '@skirm/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { zamaConfig } from '@/lib/zama/config';
-import { clearDecryptAuth, formatUnits6, isZeroHandle, userDecryptUint, type Handle } from '@/lib/zama/fhe';
+import { formatUnits6, isZeroHandle, userDecryptUint, type Handle } from '@/lib/zama/fhe';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet, type EvmConnection } from '@/lib/zama/wallet';
 import { claimFaucet, creditsAddress, formatWait, readBalanceHandle, readFaucet, shortAddress, type FaucetStatus } from './credits';
 import s from './credits.module.css';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
 import { useZamaNetwork } from '@/features/zama/status/useZamaStatus';
+import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 type Busy = null | 'connect' | 'reveal' | 'faucet';
 
@@ -40,6 +41,8 @@ export function CSkirmBalance() {
   const network = useZamaNetwork();
 
   const handleRef = useRef<Handle | null>(null);
+  // Lock (or an account / chain switch) hides the balance again.
+  useHideOnLock(() => setRevealed(null));
 
   /** Re-reads the balance handle and faucet state; a new handle hides the old revealed value. */
   const refresh = useCallback(async (c: EvmConnection) => {
@@ -57,7 +60,6 @@ export function CSkirmBalance() {
       restoreEvmWallet()
         .then((c) => {
           if (!alive) return;
-          clearDecryptAuth();
           setConn(c);
           setRevealed(null);
           setHandle(null);
@@ -166,6 +168,7 @@ export function CSkirmBalance() {
             Encrypted on chain. Only <span className={s.mono}>{shortAddress(conn.address)}</span> can decrypt it.
           </p>
           <WhoCanSee topic="credits" />
+          <RevealSession />
           <div className={s.actions}>
             {revealed === null ? (
               <Button size="sm" icon="lock" loading={busy === 'reveal'} disabled={!handle || busy !== null} onClick={reveal} data-testid="zama-reveal">
