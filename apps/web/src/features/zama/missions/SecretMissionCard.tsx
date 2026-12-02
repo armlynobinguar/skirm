@@ -13,12 +13,13 @@ import type { SecretMissionBoard, SecretMissionView } from '@/lib/api/zamaTypes'
 import { qk } from '@/lib/api/queries';
 import { useApi } from '@/lib/services';
 import { zamaConfig } from '@/lib/zama/config';
-import { clearDecryptAuth, isZeroHandle, userDecrypt } from '@/lib/zama/fhe';
+import { isZeroHandle, userDecrypt } from '@/lib/zama/fhe';
 import { getFhevmInstance } from '@/lib/zama/relayer';
 import { connectEvmWallet, restoreEvmWallet, type EvmConnection } from '@/lib/zama/wallet';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
 import { missionsAddress, readCompletedHandle, revealLine, untilReveal } from './missions';
 import s from './missions.module.css';
+import { useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 export const secretMissionKey = ['zama', 'secret-mission'] as const;
 
@@ -46,6 +47,8 @@ export function SecretMissionCard() {
   const q = useQuery<SecretMissionBoard>({ queryKey: secretMissionKey, queryFn: () => api.secretMission(), retry: false, staleTime: 60_000 });
   const [conn, setConn] = useState<EvmConnection | null>(null);
   const [progress, setProgress] = useState<Progress | null>(null);
+  // Lock (or an account / chain switch) hides what was decrypted here.
+  useHideOnLock(() => setProgress(null));
   const [claimed, setClaimed] = useState<string | null>(null);
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +84,6 @@ export function SecretMissionCard() {
       if (!today.set) return;
       let c = conn;
       if (!c || c.chainId !== zamaConfig.chainId) {
-        clearDecryptAuth();
         c = await connectEvmWallet();
         setConn(c);
       }
