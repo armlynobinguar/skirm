@@ -405,6 +405,37 @@ export const skillAuctions = pgTable(
   ],
 );
 
+/**
+ * A small Sepolia ETH drip the api sent to a player's linked EVM address ("Get started on Sepolia",
+ * POST /zama/drip), so a first visit can pay gas for the confidential features. The rows are the
+ * rate limit: one drip per account and per address a day, and a global daily cap. Status: pending
+ * (reserved, being sent) → sent (broadcast, tx_hash set) or failed (nothing reached the chain; the
+ * slot is given back).
+ */
+export const zamaDrips = pgTable(
+  'zama_drips',
+  {
+    /** `drp_` + ULID. */
+    id: text('id').primaryKey(),
+    accountId: text('account_id')
+      .notNull()
+      .references(() => accounts.id),
+    /** The receiving address, lower-case. */
+    address: text('address').notNull(),
+    amountWei: numeric('amount_wei', { precision: 40, scale: 0 }).notNull(),
+    status: text('status').notNull().default('pending'),
+    txHash: text('tx_hash'),
+    createdAt: createdAt(),
+    updatedAt: ts('updated_at').notNull().defaultNow(),
+  },
+  (t) => [
+    index('zama_drips_account_idx').on(t.accountId, t.createdAt),
+    index('zama_drips_address_idx').on(t.address, t.createdAt),
+    index('zama_drips_created_idx').on(t.createdAt),
+    check('zama_drips_status_ck', sql`${t.status} in ('pending', 'sent', 'failed')`),
+  ],
+);
+
 // ---------- Agent rentals ----------
 
 /**

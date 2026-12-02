@@ -12,10 +12,10 @@
 // PrivateLadder address in packages/fhevm/deployments/sepolia.json, via @skirm/fhevm/generated),
 // ZAMA_RELAYER_URL (default: the SDK's Sepolia relayer). The key is never logged.
 import { PrivateLadderAbi, sepolia } from '@skirm/fhevm/generated';
-import { LADDER_NO_SIDE, retryRead, waitForHandles, withFreshKmsProof } from '@skirm/shared';
+import { BlockFloor, LADDER_NO_SIDE, readAtBlock, retryRead, waitForHandles, withFreshKmsProof } from '@skirm/shared';
 import { Contract, JsonRpcProvider, Wallet } from 'ethers';
 import { nodeRelayer, type OperatorSigner, type RelayerInstance } from './benchmark-seeds';
-import { OperatorQueue, operatorQueue } from './operator-queue';
+import { OperatorQueue, operatorQueue, sendFresh, type SentTx } from './operator-queue';
 import { sealedMatchKey, zamaServerConfig, type ZamaServerConfig } from './sealed-match';
 import { OPERATOR_KEY_RE } from './settlement';
 
@@ -31,7 +31,8 @@ export interface LadderPlayer {
 
 /** The PrivateLadder calls the realtime server makes as the operator (an interface, so tests fake it). */
 export interface LadderOperator {
-  player(address: string): Promise<LadderPlayer>;
+  /** At `blockTag` (a receipt's block) when given: a read right after a transaction reflects it. */
+  player(address: string, blockTag?: number): Promise<LadderPlayer>;
   reported(matchId: string): Promise<boolean>;
   /** Sends report and waits for it (`winner` null: a draw, which moves nothing); returns the tx hash. */
   report(matchId: string, a: string, b: string, winner: 'A' | 'B' | null): Promise<string>;
@@ -39,16 +40,18 @@ export interface LadderOperator {
   revealTier(address: string): Promise<number>;
   /** Sends isCloseMatch and user-decrypts the encrypted answer as the operator. */
   isClose(a: string, b: string): Promise<boolean>;
+  /** The block of the operator's latest transaction (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
 }
 
 type Tx = { hash: string; wait(): Promise<unknown> };
 
 /** The contract calls the operator needs (an ethers Contract bound to the operator wallet, or a fake). */
 export interface LadderContract {
-  playerOf(address: string): Promise<{ registered: boolean; tier: bigint; tierPending: boolean; matches: bigint }>;
+  playerOf(address: string, blockTag?: number): Promise<{ registered: boolean; tier: bigint; tierPending: boolean; matches: bigint }>;
   reported(key: string): Promise<boolean>;
-  tierHandle(address: string): Promise<string>;
-  closeCheck(a: string, b: string): Promise<string>;
+  tierHandle(address: string, blockTag?: number): Promise<string>;
+  closeCheck(a: string, b: string, blockTag?: number): Promise<string>;
   report(key: string, a: string, b: string, side: number): Promise<Tx>;
   revealTier(address: string, clear: string, proof: string): Promise<Tx>;
   isCloseMatch(a: string, b: string): Promise<Tx>;
@@ -67,6 +70,7 @@ function clearOf(values: Record<string, bigint | boolean | string>, handle: stri
 /** PrivateLadder as the operator: ethers for transactions, the relayer for decryption. */
 export class ContractLadderOperator implements LadderOperator {
   readonly address: string;
+  readonly floor = new BlockFloor();
 
   constructor(
     address: string,
@@ -79,8 +83,8 @@ export class ContractLadderOperator implements LadderOperator {
     this.address = address.toLowerCase();
   }
 
-  async player(address: string): Promise<LadderPlayer> {
-    const p = await retryRead(() => this.contract.playerOf(address));
+  async player(address: string, blockTag?: number): Promise<LadderPlayer> {
+    const p = await readAtBlock((t) => this.contract.playerOf(address, t), blockTag);
     return { registered: p.registered, tier: Number(p.tier), tierPending: p.tierPending, matches: Number(p.matches) };
   }
 
@@ -89,11 +93,13 @@ export class ContractLadderOperator implements LadderOperator {
   }
 
   report(matchId: string, a: string, b: string, winner: 'A' | 'B' | null): Promise<string> {
-    return this.send(() => this.contract.report(sealedMatchKey(matchId), a, b, ladderWinnerSide(winner)));
+    return this.send(() => this.contract.report(sealedMatchKey(matchId), a, b, ladderWinnerSide(winner))).then((t) => t.hash);
   }
 
   async revealTier(address: string): Promise<number> {
-    const handle = (await waitForHandles(async () => [await this.contract.tierHandle(address)]))[0]!;
+    // Pinned to the operator's last transaction (the report): a lagging node would hand back the
+    // previous tier's handle, or zero. The revealTier estimate is retried on NoTierPending.
+    const handle = (await waitForHandles(async (t) => [await this.contract.tierHandle(address, t)], { minBlock: this.floor.block }))[0]!;
     // A rejected KMS proof (KMSInvalidSigner) is fetched again and resent.
     const res = await withFreshKmsProof(
       async () => (await this.relayer()).publicDecrypt([handle]),
@@ -106,8 +112,9 @@ export class ContractLadderOperator implements LadderOperator {
   }
 
   async isClose(a: string, b: string): Promise<boolean> {
-    await this.send(() => this.contract.isCloseMatch(a, b));
-    const handle = await this.contract.closeCheck(a, b);
+    const sent = await this.send(() => this.contract.isCloseMatch(a, b));
+    // Read the answer this transaction stored, not the previous check's (a lagging node's).
+    const handle = await readAtBlock((t) => this.contract.closeCheck(a, b, t), sent.block);
     const sdk = await this.relayer();
     const { publicKey, privateKey } = sdk.generateKeypair();
     const start = Math.floor(Date.now() / 1000);
@@ -132,12 +139,8 @@ export class ContractLadderOperator implements LadderOperator {
     return v === true || v === 1n;
   }
 
-  private send(fn: () => Promise<Tx>): Promise<string> {
-    return this.queue.run(async () => {
-      const tx = await fn();
-      await tx.wait();
-      return tx.hash;
-    });
+  private send(fn: () => Promise<Tx>): Promise<SentTx> {
+    return this.queue.run(() => sendFresh(fn, this.floor));
   }
 }
 
@@ -176,11 +179,12 @@ export function createLadderOperator(
   const wallet = new Wallet(key.startsWith('0x') ? key : `0x${key}`, new JsonRpcProvider(cfg.rpcUrl, sepolia.chainId, { staticNetwork: true }));
   const c = new Contract(address, PrivateLadderAbi, wallet);
   const fn = (name: string) => c.getFunction(name);
+  const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
   const contract: LadderContract = {
-    playerOf: (a) => fn('playerOf')(a) as ReturnType<LadderContract['playerOf']>,
+    playerOf: (a, t) => fn('playerOf')(a, ...at(t)) as ReturnType<LadderContract['playerOf']>,
     reported: (k) => fn('reported')(k) as Promise<boolean>,
-    tierHandle: (a) => fn('tierHandle')(a) as Promise<string>,
-    closeCheck: (a, b) => fn('closeCheck')(a, b) as Promise<string>,
+    tierHandle: (a, t) => fn('tierHandle')(a, ...at(t)) as Promise<string>,
+    closeCheck: (a, b, t) => fn('closeCheck')(a, b, ...at(t)) as Promise<string>,
     report: (k, a, b, side) => fn('report')(k, a, b, side) as Promise<Tx>,
     revealTier: (a, clear, proof) => fn('revealTier')(a, clear, proof) as Promise<Tx>,
     isCloseMatch: (a, b) => fn('isCloseMatch')(a, b) as Promise<Tx>,

@@ -18,4 +18,5 @@ export * from './zama/rentals';
 export * from './zama/benchmark-seeds';
 export * from './zama/predictions';
 export * from './zama/private-ladder';
+export * from './zama/drip';
 export * from './zama/cosmetic-drops';

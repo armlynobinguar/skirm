@@ -479,8 +479,21 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
     ]
   },
   {
+    "tag": "0029_zama_drips",
+    "folderMillis": 1796106861380,
+    "bps": true,
+    "hash": "627dc127de2541232b1e319361643591842584029a6d0500d7ac96e66ae97aaa",
+    "sql": [
+      "CREATE TABLE \"zama_drips\" (\n\t\"id\" text PRIMARY KEY NOT NULL,\n\t\"account_id\" text NOT NULL,\n\t\"address\" text NOT NULL,\n\t\"amount_wei\" numeric(40, 0) NOT NULL,\n\t\"status\" text DEFAULT 'pending' NOT NULL,\n\t\"tx_hash\" text,\n\t\"created_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\t\"updated_at\" timestamp with time zone DEFAULT now() NOT NULL,\n\tCONSTRAINT \"zama_drips_status_ck\" CHECK (\"zama_drips\".\"status\" in ('pending', 'sent', 'failed'))\n);\n",
+      "\nALTER TABLE \"zama_drips\" ADD CONSTRAINT \"zama_drips_account_id_accounts_id_fk\" FOREIGN KEY (\"account_id\") REFERENCES \"public\".\"accounts\"(\"id\") ON DELETE no action ON UPDATE no action;",
+      "\nCREATE INDEX \"zama_drips_account_idx\" ON \"zama_drips\" USING btree (\"account_id\",\"created_at\");",
+      "\nCREATE INDEX \"zama_drips_address_idx\" ON \"zama_drips\" USING btree (\"address\",\"created_at\");",
+      "\nCREATE INDEX \"zama_drips_created_idx\" ON \"zama_drips\" USING btree (\"created_at\");"
+    ]
+  },
+  {
     "tag": "0031_zama_rentals",
-    "folderMillis": 1796107661923,
+    "folderMillis": 1796198127928,
     "bps": true,
     "hash": "fc35418ebc667b11d35a8b6544c66874e0a5841083530cbb7d24d4c5459cc0d6",
     "sql": [

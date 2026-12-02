@@ -6,6 +6,24 @@ export interface EvmLink {
   address: string | null;
 }
 
+/** GET /zama/drip ("Get started on Sepolia"). */
+export type ZamaDripStatus =
+  | { enabled: false }
+  | {
+      enabled: true;
+      /** Wei per drip (decimal string). */
+      amountWei: string;
+      /** The linked address the drip goes to (lower-case), or null. */
+      address: string | null;
+      /** ISO time of the caller's next drip, null when it may have one now. */
+      nextAt: string | null;
+    };
+
+/** POST /zama/drip: sent, or skipped because the address already holds more than a drip. */
+export type ZamaDripResult =
+  | { status: 'sent'; address: string; amountWei: string; txHash: string }
+  | { status: 'funded'; address: string; balanceWei: string };
+
 export type SealedAuctionStatus = 'open' | 'won' | 'granted' | 'failed';
 
 /** One registered auction (public). Bids are never here: they live on chain, encrypted. */

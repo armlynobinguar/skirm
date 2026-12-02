@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { isRelayerOutage, resetZamaProgress, trackRelayer, trackStep, trackTx, zamaProgress } from '@/lib/zama/steps';
+import { isRelayerOutage, resetZamaProgress, trackNetworkWait, trackRelayer, trackStep, trackTx, zamaProgress } from '@/lib/zama/steps';
 import { ZamaProgress } from './ZamaProgress';
 
 beforeEach(() => resetZamaProgress());
@@ -75,5 +75,49 @@ describe('zama steps', () => {
     expect(send).toHaveBeenCalledTimes(1);
     await expect(trackRelayer('decrypt', () => Promise.reject(new Error('503')), [])).rejects.toThrow('503');
     expect(zamaProgress.get().failed).toBeNull();
+  });
+
+  it('shows "Waiting for the network…" while a lagging node catches up, not an error', async () => {
+    render(<ZamaProgress />);
+    const caughtUp = deferred<void>();
+    let run!: Promise<string>;
+    // A first fresh read shows nothing.
+    await act(async () => void (await trackNetworkWait(async () => 'fresh')));
+    expect(screen.queryByTestId('zama-progress')).not.toBeInTheDocument();
+    await act(async () => {
+      run = trackNetworkWait(async (onWait) => {
+        onWait();
+        onWait();
+        await caughtUp.promise;
+        return 'fresh';
+      });
+    });
+    expect(screen.getByTestId('zama-progress-syncing')).toHaveTextContent('Waiting for the network…');
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await act(async () => caughtUp.resolve());
+    expect(await run).toBe('fresh');
+    expect(zamaProgress.get().syncing).toBe(0);
+  });
+
+  it('sends again when the estimate reverted on stale state (nothing was signed), never after a mined revert', async () => {
+    vi.useFakeTimers();
+    try {
+      const stale = Object.assign(new Error('execution reverted (unknown custom error)'), { code: 'CALL_EXCEPTION', data: '0x359011cc' + '0'.repeat(63) + '1' });
+      const send = vi.fn().mockRejectedValueOnce(stale).mockResolvedValueOnce({ wait: async () => ({ blockNumber: 7 }) });
+      const run = trackTx(send);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(zamaProgress.get().syncing).toBe(1);
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect((await run).receipt).toEqual({ blockNumber: 7 });
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(zamaProgress.get().syncing).toBe(0);
+
+      const minedRevert = Object.assign(new Error('transaction execution reverted'), { code: 'CALL_EXCEPTION', receipt: { status: 0 }, data: '0x359011cc' });
+      const once = vi.fn().mockResolvedValue({ wait: () => Promise.reject(minedRevert) });
+      await expect(trackTx(once)).rejects.toBe(minedRevert);
+      expect(once).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
