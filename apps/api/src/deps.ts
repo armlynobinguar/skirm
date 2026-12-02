@@ -17,6 +17,7 @@ import type {
   BenchmarkJobData,
   CosmeticsChain,
   DepositVerifier,
+  DripDeps,
   DropsReader,
   ExternalTurnStore,
   SafePostOptions,
@@ -120,6 +121,11 @@ export interface ApiDeps {
    * registers. Absent: the /zama/auctions routes answer 404 (the EVM address link still works).
    */
   auctions?: AuctionReader;
+  /**
+   * "Get started on Sepolia": the test ETH drip (ZAMA_ENABLED plus ZAMA_DRIP_KEY or the operator
+   * key). Absent: GET /zama/drip says it is off and POST answers 404 `drip_disabled`.
+   */
+  drip?: DripDeps;
   /**
    * Earned cosmetic drops on Sepolia (ZAMA_ENABLED, CosmeticDrops deployed): reads a claimed drop's
    * public rarity to grant its item. Absent: the /zama/drops routes answer 404.

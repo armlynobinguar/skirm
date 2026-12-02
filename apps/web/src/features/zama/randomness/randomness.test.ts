@@ -1,6 +1,7 @@
 // The randomness client logic with the chain faked: when each drop may open, the value → tile
 // mapping the server uses, and the reveal driver (team A sends, team B only as fallback).
 import { dropCandidates, mapV2, parseMapV2 } from '@skirm/engine/v2';
+import { BlockFloor } from '@skirm/shared';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/zama/config', () => ({
@@ -127,5 +128,43 @@ describe('driveDropReveals', () => {
     await driveDropReveals({ api, instance, key: H(9), team: 'A', slots: 1, nowSec: () => now, sleep: async (ms) => void (now += Math.ceil(ms / 1000)) });
     expect(calls).toEqual(['reveal:0', 'finalize:0']);
     expect(now).toBeGreaterThanOrEqual(START + DROP_INTERVAL_S);
+  });
+
+  it('reads at its own transaction’s block instead of sending the same drop twice off a lagging node', async () => {
+    const { r, api, calls } = fakeChain();
+    const floor = new BlockFloor();
+    let block = 100;
+    const realReveal = api.revealDrop;
+    const realFinalize = api.finalizeDrop;
+    let lagging = false;
+    const lagged: number[] = [];
+    const laggingApi: RandomnessApi = {
+      ...api,
+      floor,
+      revealDrop: vi.fn(async (k, slot) => {
+        await realReveal(k, slot);
+        floor.note({ blockNumber: ++block });
+        lagging = true;
+      }),
+      finalizeDrop: vi.fn(async (k, slot, c, p) => {
+        await realFinalize(k, slot, c, p);
+        floor.note({ blockNumber: ++block });
+      }),
+      read: vi.fn(async (_k, tag?: number) => {
+        // An unpinned read right after the reveal comes from a node one block behind: still unrequested.
+        if (tag === undefined && lagging) return { ...r, drops: [...r.drops], dropsRequested: 0 };
+        if (tag !== undefined && !lagged.includes(tag)) {
+          lagged.push(tag);
+          throw new Error('header not found');
+        }
+        lagging = false;
+        return { ...r, drops: [...r.drops] };
+      }),
+    };
+    const out = await driveDropReveals({ api: laggingApi, instance, key: H(9), team: 'A', slots: 1, nowSec: () => START + 999, sleep: async () => undefined });
+    expect(out.drops[0]).toBe(11);
+    // One reveal: the stale "unrequested" answer never reached the loop.
+    expect(calls).toEqual(['reveal:0', 'finalize:0']);
+    expect(lagged).toEqual([101, 102]);
   });
 });

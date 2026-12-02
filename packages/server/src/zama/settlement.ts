@@ -10,7 +10,7 @@
 // timeout), SEPOLIA_RPC_URL, ZAMA_MATCH_ADDRESS (see sealed-match.ts). The key is never logged.
 import { SkirmMatchAbi, sepolia } from '@skirm/fhevm/generated';
 import { Contract, JsonRpcProvider, Wallet } from 'ethers';
-import { OperatorQueue, operatorQueue } from './operator-queue';
+import { OperatorQueue, operatorQueue, sendFresh } from './operator-queue';
 import { SEALED_MATCH_STATUSES, sealedMatchKey, zamaServerConfig, type ZamaServerConfig } from './sealed-match';
 
 /** SkirmMatch.NO_SIDE: the seat a draw is settled with. */
@@ -60,9 +60,9 @@ export class ContractMatchSettler implements MatchSettler {
     const status = SEALED_MATCH_STATUSES[Number(m.status)] ?? 'none';
     if (status !== 'revealed') return { status: 'skipped', reason: `match is ${status} on chain` };
     return this.queue.run(async () => {
-      const tx = await this.contract.settle(key, winnerSeat(winner), anchor);
-      await tx.wait();
-      return { status: 'settled', txHash: tx.hash };
+      // The estimate is asked again if a node behind the reveal still says WrongStatus.
+      const { hash } = await sendFresh(() => this.contract.settle(key, winnerSeat(winner), anchor));
+      return { status: 'settled', txHash: hash };
     });
   }
 }

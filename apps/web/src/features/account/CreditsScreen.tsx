@@ -10,6 +10,8 @@
 // POST /credits/deposits; "Try again" after a failed POST re-sends that hash, never signs twice.
 // NEAR off (config.near.enabled false, the default): the balance, the free daily allowance, the cSKIRM
 // faucet and balance (ZamaCreditsSlot) and the ledger. No NEAR top-up, wallet card or explorer links.
+// Zama on: "Get started on Sepolia" (ZamaOnboardingSlot) sits above the cSKIRM card until every step
+// (wallet, linked address, test ETH, cSKIRM) is done.
 import { DEFAULTS } from '@skirm/shared';
 import { Button, Icon, Meter, TextField, TopUpPanel, fmt, type TopUpPack } from '@skirm/ui';
 import { useQueryClient } from '@tanstack/react-query';
@@ -35,6 +37,7 @@ import { WalletError } from '@/lib/wallet/types';
 import { ConfirmTransactionModal } from '@/features/skills/ConfirmTransactionModal';
 import { ConnectWalletModal } from '@/features/skills/ConnectWalletModal';
 import { ZamaCreditsSlot } from '@/features/zama/credits/ZamaCreditsSlot';
+import { ZamaOnboardingSlot } from '@/features/zama/onboarding/ZamaOnboardingSlot';
 import s from './account.module.css';
 import {
   checkNearAmount,
@@ -257,6 +260,7 @@ function CreditsBody() {
           <WalletCard nearAccountId={nearAccountId} loading={me.isPending} onConnect={() => setWalletOpen('connect')} />
         ) : null}
 
+        <ZamaOnboardingSlot hideWhenDone />
         <ZamaCreditsSlot />
       </div>
 

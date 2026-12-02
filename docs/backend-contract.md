@@ -241,6 +241,8 @@ The confidential features run on the FHEVM contracts in `packages/fhevm` (addres
 | PUT | `/zama/evm-link` | `{ address, signature }` | links it; `signature` is a `personal_sign` of `evmLinkMessage` from that address. Works whether or not `ZAMA_ENABLED` is on |
 | GET | `/zama/auctions` | `?skillId=` | public. The sealed-bid auctions registered for skills, open first |
 | POST | `/zama/auctions` | `{ skillId, version, auctionId }` | registers the caller's on-chain `SkillAuction` auction for that version; the worker grants the version to the buyer whose linked EVM address won once the chain finalizes the sale |
+| GET | `/zama/drip` | | `{ enabled: false }` when the drip is off, else `{ enabled: true, amountWei, address \| null, nextAt \| null }`: the "Get started on Sepolia" test ETH drip and when the caller may have its next one |
+| POST | `/zama/drip` | | sends `ZAMA_DRIP_WEI` (default 0.0005 ETH) to the caller's linked EVM address: `{ status: 'sent', address, amountWei, txHash }`, or `{ status: 'funded', address, balanceWei }` (nothing sent, no slot used) when the address already holds more than one drip. One drip per account and per address in any 24 hours (`429 drip_cooldown`, `details.retryAt`) and `ZAMA_DRIP_DAILY_CAP` drips server-wide (`429 drip_daily_cap`); `422 evm_link_required`; `503 drip_empty` (the drip wallet is low) or `chain_unavailable` (the slot is given back). `404 drip_disabled` unless `ZAMA_ENABLED` and `ZAMA_DRIP_KEY` (or `ZAMA_OPERATOR_PRIVATE_KEY`) are set. Strict rate-limit bucket |
 
 The auction routes answer `404 auctions_disabled` unless `ZAMA_ENABLED` is on and `SkillAuction` is deployed.
 
