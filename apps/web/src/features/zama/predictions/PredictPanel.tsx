@@ -32,6 +32,7 @@ import {
 } from './predictions';
 import s from './predictions.module.css';
 import { SealBadge, WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 export interface PredictPanelProps {
   matchId: string;
@@ -57,6 +58,8 @@ export function PredictPanel({ matchId, tick, names, api: injected, contract: fi
   const [address, setAddress] = useState<string | null>(fixedAddress ?? null);
   const [hasPrediction, setHasPrediction] = useState(false);
   const [mine, setMine] = useState<RevealedPrediction | null>(null);
+  // Lock (or an account / chain switch) hides what was revealed here.
+  useHideOnLock(() => setMine(null));
   const [team, setTeam] = useState<'A' | 'B'>('A');
   const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState<Busy>(null);
@@ -159,6 +162,7 @@ export function PredictPanel({ matchId, tick, names, api: injected, contract: fi
         </span>
       </div>
       <WhoCanSee topic="predictions" />
+      <RevealSession />
 
       {phase === 'open' ? (
         <>

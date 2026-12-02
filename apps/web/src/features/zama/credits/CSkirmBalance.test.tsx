@@ -15,15 +15,20 @@ const m = vi.hoisted(() => ({
   readFaucet: vi.fn(),
   claimFaucet: vi.fn(),
   userDecryptUint: vi.fn(),
+  realUserDecryptUint: null as unknown as typeof import('@/lib/zama/fhe')['userDecryptUint'],
   getFhevmInstance: vi.fn(async () => ({})),
 }));
 
 vi.mock('@/lib/zama/config', () => ({
   zamaConfig: { enabled: true, chainId: 11155111, rpcUrl: '', explorerUrl: '', contracts: { credits: TOKEN } },
 }));
-vi.mock('@/lib/zama/wallet', () => ({ restoreEvmWallet: m.restore, connectEvmWallet: m.connect }));
+vi.mock('@/lib/zama/wallet', () => ({ restoreEvmWallet: m.restore, connectEvmWallet: m.connect, getInjectedProvider: () => null }));
 vi.mock('@/lib/zama/relayer', () => ({ getFhevmInstance: m.getFhevmInstance }));
-vi.mock('@/lib/zama/fhe', async (orig) => ({ ...(await orig<typeof import('@/lib/zama/fhe')>()), userDecryptUint: m.userDecryptUint }));
+vi.mock('@/lib/zama/fhe', async (orig) => {
+  const real = await orig<typeof import('@/lib/zama/fhe')>();
+  m.realUserDecryptUint = real.userDecryptUint;
+  return { ...real, userDecryptUint: m.userDecryptUint };
+});
 vi.mock('./credits', async (orig) => ({
   ...(await orig<typeof import('./credits')>()),
   creditsAddress: () => TOKEN,
@@ -32,12 +37,14 @@ vi.mock('./credits', async (orig) => ({
   claimFaucet: m.claimFaucet,
 }));
 
+import { lockDecryptSession } from '@/lib/zama/session';
 import { CSkirmBalance, errorMessage } from './CSkirmBalance';
 
 const conn = (chainId = 11155111) => ({ address: USER, chainId, eip1193: { request: vi.fn() }, provider: {}, signer: {} });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  lockDecryptSession();
   m.restore.mockResolvedValue(null);
   m.readBalanceHandle.mockResolvedValue(HANDLE);
   m.readFaucet.mockResolvedValue({ amount: 1_000_000_000n, availableAt: 0 });
@@ -61,6 +68,35 @@ describe('CSkirmBalance', () => {
     expect(m.userDecryptUint).toHaveBeenCalledWith({}, {}, { handle: HANDLE, contractAddress: TOKEN });
     await userEvent.click(screen.getByTestId('zama-hide'));
     expect(screen.getByTestId('zama-cskirm-balance')).toHaveTextContent('••••••');
+  });
+
+  it('reveals again without a second signature, and Lock hides the balance', async () => {
+    // The real userDecrypt + session store over a mocked relayer instance and wallet signer.
+    m.userDecryptUint.mockImplementation((...a: Parameters<typeof m.realUserDecryptUint>) => m.realUserDecryptUint(...a));
+    const instance = {
+      generateKeypair: vi.fn(() => ({ publicKey: 'pub', privateKey: 'priv' })),
+      createEIP712: vi.fn(() => ({ domain: {}, types: { UserDecryptRequestVerification: [] }, message: {} })),
+      userDecrypt: vi.fn(async () => ({ [HANDLE]: 1_250_000_000n })),
+    };
+    m.getFhevmInstance.mockResolvedValue(instance as never);
+    const signer = { getAddress: vi.fn(async () => USER), signTypedData: vi.fn(async () => '0xsig') };
+    m.restore.mockResolvedValue({ ...conn(), signer });
+    render(<CSkirmBalance />);
+
+    expect(await screen.findByTestId('zama-session-reveal')).toHaveTextContent('Reveal my data');
+    await userEvent.click(await screen.findByTestId('zama-reveal'));
+    expect(await screen.findByTestId('zama-cskirm-balance')).toHaveTextContent('1,250');
+    expect(screen.getByTestId('zama-reveal-session')).toHaveTextContent('🔓 Revealed for this session · Lock');
+
+    await userEvent.click(screen.getByTestId('zama-hide'));
+    await userEvent.click(screen.getByTestId('zama-reveal'));
+    expect(await screen.findByTestId('zama-cskirm-balance')).toHaveTextContent('1,250');
+    expect(signer.signTypedData).toHaveBeenCalledTimes(1);
+    expect(instance.userDecrypt).toHaveBeenCalledTimes(2);
+
+    await userEvent.click(screen.getByTestId('zama-session-lock'));
+    expect(screen.getByTestId('zama-cskirm-balance')).toHaveTextContent('••••••');
+    expect(screen.getByTestId('zama-session-reveal')).toBeInTheDocument();
   });
 
   it('claims the faucet and re-reads the new handle at the claim’s block', async () => {

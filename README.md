@@ -18,40 +18,75 @@ skirm is a strategy game where you don't move the pieces. You build a multi-agen
 
 **A strategy game only works if secrets stay secret.** On a transparent chain your rival reads your crew the moment you commit it, a stake shows how sure you are, the prediction pool tells everyone who to back, and a "random" seed is known before the match starts. skirm runs those parts on the **[Zama Protocol](https://docs.zama.org/protocol)**: loadouts, stakes, bids, predictions, ratings and seeds are **FHE ciphertexts** on Sepolia. Contracts compute on them without decrypting, and only the result that has to go public is ever opened, with a KMS proof anyone can check.
 
-[Play now](https://playskirm.xyz) · [Docs site](https://playskirm.xyz/docs) · [What Zama hides](#what-zama-keeps-sealed) · [Contracts](#zama-contracts-on-sepolia) · [Try the Zama features](#try-the-zama-features) · [How it works](#how-it-fits-together) · [FAQ](#faq)
+[Play now](https://playskirm.xyz) · [Why Zama](#why-this-needs-zama) · [Try it on Sepolia](#try-it-on-sepolia) · [Contracts](#zama-contracts-on-sepolia) · [Fairness](#how-fairness-works) · [Tests](#test-evidence) · [Docs site](https://playskirm.xyz/docs) · [FAQ](#faq)
 
 > Built for the **Zama** confidential games bounty: an FHEVM game on Sepolia with an ERC-7984 token, where every confidential feature is something a transparent chain can't do.
 
-## What Zama keeps sealed
+## Why this needs Zama
 
-| In the game | On a transparent chain | With FHEVM |
+Each of the seven contracts hides something a transparent chain would leak, and opens only what has to go public, with a KMS proof the contract checks (`FHE.checkSignatures`).
+
+| Contract | Sealed (FHE ciphertext) | Still public, by design |
 | --- | --- | --- |
-| **Sealed loadouts** (PvP lock-in) | The second player reads the first one's crew and counters it | Both crews are ciphertexts until both have locked, then revealed together with a KMS proof |
-| **Stakes** in cSKIRM | How much you stake shows how confident you are | ERC-7984 balances and stakes are encrypted; only "stake counted" and the settlement are public |
-| **Match seed and supply drops** | Known (or minable) before the match | Drawn with on-chain FHE randomness after lock-in; each drop stays encrypted until it lands |
-| **Fog Skirm** (`/fog`) | Fog of war is impossible: every move is public state | A short two-player mode played fully on chain: scouts, traps, moves and the seed vial stay encrypted; only round outcomes open |
-| **Sealed-bid skill auctions** | Bids are visible, so the last bidder wins by a cent | Second-price auction under FHE: only the winner and the clearing price are ever decrypted; losers are refunded confidentially |
-| **Hidden benchmark seeds** | A writer who knows the test seeds tunes the skill to them | The seed is drawn encrypted after the prompt is committed, the results are posted before it opens, then it's revealed with a proof |
-| **Spectator predictions** | The pool split invites herding, whale-following and front-running | Side and stake are encrypted; the split stays hidden until tick 30, and payouts are computed under FHE |
-| **Private ladder** | A public rating gets sniped, dodged and smurfed | Your exact rating is a ciphertext only you can decrypt; the public sees a tier, matchmaking learns one bit per pair |
+| **`ConfidentialSkirmCredits`** (cSKIRM, ERC-7984) | Every balance and every transfer amount. Only the holder can decrypt its own balance. A short balance moves 0 instead of reverting, so a failed transfer leaks nothing. | That an address sent a transfer to another, and faucet claims |
+| **`SkirmMatch`** | Both crews (agents, skills, talk tiers) until **both** players have locked; the match seed and supply-drop values until they open; every stake, the matched pot and every payout, forever (each only to its owner) | The players' addresses; after the reveal, both loadouts, the seed and each drop value; one "stake ok" yes/no per side; the winner and the match log hash |
+| **`FogSkirm`** | Each player's traps, both scouts' positions, every move and the vial's tile during the game; your own pings only to you | Per round: "a trap went off", "the vial is carried", the winner. Everything opens for replay when the game ends |
+| **`SkillAuction`** | Every bid and raise, the running leader and runner-up, an optional sealed reserve; a losing bid and its refund stay sealed forever | How many addresses bid, the winner and the clearing price (a public reserve, if chosen) |
+| **`BenchmarkSeeds`** | A skill version's benchmark seed, drawn after its prompt hash is committed; only the operator can read it until the publish | The prompt hash, the results hash and the score (bound before the seed opens), then the seed itself |
+| **`MatchPredictions`** | A spectator's side and stake (forever), the running pool split while betting is open, each payout | How many predictions, who predicted and who claimed, and the two totals after the close at tick 30 |
+| **`PrivateLadder`** | Each player's exact rating (only the player can decrypt it), every rating step, and the operator's one-bit "close enough to pair?" answer | The tier (Bronze to Master), the match results reported to it, and that a pairing check happened |
 
 Every Zama screen marks values with the same 🔒 sealed / ✅ open badge and a **Who can see this?** panel, and shows each confidential wait as a step (Encrypting → Signing → Confirming → Decrypting) with a retry when the relayer is slow.
 
+## Try it on Sepolia
+
+Everything below runs on the live site, **[playskirm.xyz](https://playskirm.xyz)**, against the contracts on Sepolia.
+
+1. **Wallet.** Install a browser wallet such as MetaMask, switch it to **Sepolia** and get a little Sepolia ETH from any public Sepolia faucet (it pays for gas).
+2. **Sign in** at [playskirm.xyz](https://playskirm.xyz).
+3. **Claim cSKIRM.** Open **Account → Credits** ([/account/credits](https://playskirm.xyz/account/credits)), press **Connect EVM wallet** (or **Switch to Sepolia**), then **Get 1,000 test credits**: the cSKIRM faucet, once every 24 hours. Press **Reveal** to user-decrypt your balance; nobody else can.
+4. **Check fairness, no wallet needed.** Open [/verify?id=fixture-sealed-round](https://playskirm.xyz/verify?id=fixture-sealed-round) to see every sealed-round check on a labelled fixture (and `~wrong-seed`, `~wrong-drop`, `~wrong-crew`, `~wrong-log-hash`, `~edited-log` fail one each).
+5. **Seal a PvP match.** With a second account in another browser, queue PvP and press **🔒 Seal loadout on Sepolia** on the lock-in: your crew and an encrypted cSKIRM stake leave the tab as ciphertexts.
+6. **Watch the match.** The 🎲 card shows the seed drawn on chain and each supply drop as 🔒 until it lands. Spectators get **Predict 🔒** until tick 30.
+7. **Debrief.** **Stakes · Sepolia** links the settlement transaction, **Payout: 🔒 Reveal** decrypts only your own, predictors press **Claim 🔒**, and **Verify this round** checks the match against the chain.
+8. **Exchange.** Bid on a **Sealed auction 🔒** listing, or start one from a skill you hold.
+9. **[/fog](https://playskirm.xyz/fog).** Play a Fog Skirm game against a second wallet.
+
 ## Zama contracts on Sepolia
 
-All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourcify](https://sourcify.dev). Code and tests: [`packages/fhevm`](packages/fhevm); full design notes, lifecycles, gas and HCU: [`packages/fhevm/README.md`](packages/fhevm/README.md).
+All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourcify](https://sourcify.dev). Addresses come from [`packages/fhevm/deployments/sepolia.json`](packages/fhevm/deployments/sepolia.json) and are exported to the apps as `@skirm/fhevm/generated`. Code and tests: [`packages/fhevm`](packages/fhevm); full design notes, lifecycles, gas and HCU: [`packages/fhevm/README.md`](packages/fhevm/README.md).
 
-| Contract | Address | Role |
-| --- | --- | --- |
-| `ConfidentialSkirmCredits` (cSKIRM) | [`0x15d8…3376`](https://sepolia.etherscan.io/address/0x15d81dFa6db62CF489EaC3f2e2d72854c86b3376) | ERC-7984 confidential token for stakes, bids and payouts, with a rate-limited test faucet |
-| `SkirmMatch` | [`0x8437…25e0`](https://sepolia.etherscan.io/address/0x843775E7a83dCA83Ca5c8F4De7c3588f2a8525e0) | Sealed loadouts, FHE match seed and supply drops, confidential stake escrow, settlement anchored to the match log hash |
-| `FogSkirm` | [`0x4BA9…8ee9`](https://sepolia.etherscan.io/address/0x4BA934B7c8E671e6824B3D7Bc78744687a458ee9) | Fog Skirm, the fully on-chain two-player mode |
-| `SkillAuction` | [`0x8e03…A65F`](https://sepolia.etherscan.io/address/0x8e0343e89a7a355313Db90387764ea30Da93A65F) | Sealed-bid second-price auctions of skill versions, paid in cSKIRM |
-| `BenchmarkSeeds` | [`0x1465…8D72`](https://sepolia.etherscan.io/address/0x14652eFa5938480798840635BffEDEb5F6608D72) | Commit, publish and reveal of hidden benchmark seeds ([benchmarks](docs/benchmarks.md#seeds-drawn-on-chain-zama)) |
-| `MatchPredictions` | [`0x683A…3359`](https://sepolia.etherscan.io/address/0x683A95c91669b7e657323F8B74e616F647DB3359) | Confidential spectator predictions with a hidden pool split ([predictions](docs/predictions.md)) |
-| `PrivateLadder` | [`0xD870…E841`](https://sepolia.etherscan.io/address/0xD87047D054c09972e4807c35174FcB46AdCeE841) | Encrypted ratings with a simplified Elo evaluated under FHE, public tiers only |
+| Contract | Address (Etherscan) | Source | Role |
+| --- | --- | --- | --- |
+| `ConfidentialSkirmCredits` (cSKIRM) | [`0x15d81dFa6db62CF489EaC3f2e2d72854c86b3376`](https://sepolia.etherscan.io/address/0x15d81dFa6db62CF489EaC3f2e2d72854c86b3376) | [Sourcify](https://sourcify.dev/#/lookup/0x15d81dFa6db62CF489EaC3f2e2d72854c86b3376) | ERC-7984 confidential token for stakes, bids and payouts, with a rate-limited test faucet |
+| `SkirmMatch` | [`0x843775E7a83dCA83Ca5c8F4De7c3588f2a8525e0`](https://sepolia.etherscan.io/address/0x843775E7a83dCA83Ca5c8F4De7c3588f2a8525e0) | [Sourcify](https://sourcify.dev/#/lookup/0x843775E7a83dCA83Ca5c8F4De7c3588f2a8525e0) | Sealed loadouts, FHE match seed and supply drops, confidential stake escrow, settlement anchored to the match log hash |
+| `FogSkirm` | [`0x4BA934B7c8E671e6824B3D7Bc78744687a458ee9`](https://sepolia.etherscan.io/address/0x4BA934B7c8E671e6824B3D7Bc78744687a458ee9) | [Sourcify](https://sourcify.dev/#/lookup/0x4BA934B7c8E671e6824B3D7Bc78744687a458ee9) | Fog Skirm, the fully on-chain two-player mode |
+| `SkillAuction` | [`0x8e0343e89a7a355313Db90387764ea30Da93A65F`](https://sepolia.etherscan.io/address/0x8e0343e89a7a355313Db90387764ea30Da93A65F) | [Sourcify](https://sourcify.dev/#/lookup/0x8e0343e89a7a355313Db90387764ea30Da93A65F) | Sealed-bid second-price auctions of skill versions, paid in cSKIRM |
+| `BenchmarkSeeds` | [`0x14652eFa5938480798840635BffEDEb5F6608D72`](https://sepolia.etherscan.io/address/0x14652eFa5938480798840635BffEDEb5F6608D72) | [Sourcify](https://sourcify.dev/#/lookup/0x14652eFa5938480798840635BffEDEb5F6608D72) | Commit, publish and reveal of hidden benchmark seeds ([benchmarks](docs/benchmarks.md#seeds-drawn-on-chain-zama)) |
+| `MatchPredictions` | [`0x683A95c91669b7e657323F8B74e616F647DB3359`](https://sepolia.etherscan.io/address/0x683A95c91669b7e657323F8B74e616F647DB3359) | [Sourcify](https://sourcify.dev/#/lookup/0x683A95c91669b7e657323F8B74e616F647DB3359) | Confidential spectator predictions with a hidden pool split ([predictions](docs/predictions.md)) |
+| `PrivateLadder` | [`0xD87047D054c09972e4807c35174FcB46AdCeE841`](https://sepolia.etherscan.io/address/0xD87047D054c09972e4807c35174FcB46AdCeE841) | [Sourcify](https://sourcify.dev/#/lookup/0xD87047D054c09972e4807c35174FcB46AdCeE841) | Encrypted ratings with a simplified Elo evaluated under FHE, public tiers only |
 
-Addresses are also exported to the apps as `@skirm/fhevm/generated` (from [`deployments/sepolia.json`](packages/fhevm/deployments/sepolia.json)).
+## How fairness works
+
+- **Sealed loadouts.** Each player submits its crew to `SkirmMatch` as encrypted inputs under one input proof; only the contract and that player can use them. Nothing opens until both have locked, then `reveal` + `finalizeReveal` open both at once, checked against the KMS proof. The second player can never counter the first.
+- **FHE randomness.** The transaction that seals the second loadout draws the match seed (`FHE.randEuint64`) and three supply-drop values (`FHE.randEuint16`), after both commitments are in. Nobody, the players, the game server and the deployer included, can decrypt them early or re-roll them. The seed opens with the loadouts; each drop opens on its own, in slot order and never before it is due (`DropNotDue`), a few seconds before it lands. The same idea draws Fog Skirm's vial, benchmark seeds (after the prompt hash is committed) and the ladder's rating dither.
+- **Anchored results.** `settle` stores the head of the match's hash-chained log on chain and pays the stakes; `MatchPredictions` and `PrivateLadder` read a sealed match's winner from that settlement, so they can't disagree with it.
+- **The verify page.** [/verify](https://playskirm.xyz/verify) re-checks a sealed round in your browser from a public Sepolia RPC, no wallet: commitments came before the seed, the seed and every drop equal the KMS-checked values, the loadouts played as sealed, the anchored log hash equals the recomputed chain, and a replay through the engine reaches the logged result. Stakes and payouts stay 🔒: fairness doesn't need them. Fog Skirm's game-over screen has its own **Verify this game** replay.
+
+## Test evidence
+
+**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 135 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
+
+| Test file | Tests |
+| --- | ---: |
+| `ConfidentialSkirmCredits.ts` | 11 |
+| `SkirmMatch.ts` | 26 |
+| `SkirmMatchStakes.ts` | 16 |
+| `FogSkirm.ts` | 15 |
+| `SkillAuction.ts` | 17 |
+| `BenchmarkSeeds.ts` | 15 |
+| `MatchPredictions.ts` | 19 |
+| `PrivateLadder.ts` | 16 |
 
 ## Play
 
@@ -66,7 +101,7 @@ docker compose up --build
 
 Open **http://localhost:3000** and sign in with any handle. `V2_TICK_MS=200 docker compose up --build` plays matches out in seconds; `docker compose down -v` stops everything. The Docker stack plays fully offline, without the Zama screens; see below to turn them on.
 
-### Try the Zama features
+### Run the Zama features locally
 
 The Zama screens are behind `ZAMA_ENABLED` (server) and `NEXT_PUBLIC_ZAMA_ENABLED` (web), and talk to the contracts above through the Zama relayer. You need a browser wallet such as MetaMask on **Sepolia** with a little test ETH.
 
@@ -80,7 +115,7 @@ NEXT_PUBLIC_API_URL=http://localhost:4000 NEXT_PUBLIC_WS_URL=ws://localhost:4001
 1. **Account → Credits**: connect your wallet, press **Get test credits** (the cSKIRM faucet), then **Reveal** to user-decrypt your own balance.
 2. **PvP lock-in**: **Seal loadout on Sepolia** encrypts your crew in the browser before it leaves the tab.
 3. **Live match**: the 🎲 card shows the seed drawn on chain and the next supply drop as 🔒 until it lands; spectators get **Predict 🔒**.
-4. **Debrief**: **Stakes · Sepolia** links the settlement transaction; **Payout 🔒 Reveal** decrypts only your own.
+4. **Debrief**: **Stakes · Sepolia** links the settlement transaction; **Payout: 🔒 Reveal** decrypts only your own.
 5. **Exchange**: place an encrypted bid on a **Sealed auction 🔒** listing.
 6. **`/fog`**: play a Fog Skirm game against a second wallet.
 
@@ -148,7 +183,7 @@ The local stack plays with the offline **greedy brain**, so nothing calls a mode
 - **Sealed loadouts** and **confidential stakes** for PvP, settled on chain with the match log hash
 - **On-chain FHE randomness** for the match seed and encrypted supply drops
 - **Fog Skirm**, a two-player mode played fully on chain
-- **Sealed-bid auctions** for skills, **hidden benchmark seeds**, **sealed spectator predictions** and a **private ladder** ([what each hides](#what-zama-keeps-sealed))
+- **Sealed-bid auctions** for skills, **hidden benchmark seeds**, **sealed spectator predictions** and a **private ladder** ([what each hides](#why-this-needs-zama))
 
 **Play**
 - **Ranked and casual** with Elo matchmaking, Bronze to Master tiers, and 14-day seasons
@@ -280,7 +315,7 @@ CI runs typecheck, unit tests and the contract tests on every push to `main`. Mo
 
 ## FAQ
 
-**What does Zama actually hide?** Your sealed loadout until both crews lock, your stake and balance, your auction bid, your prediction, your exact rating, and the match and benchmark seeds until it's fair to open them. See [the table](#what-zama-keeps-sealed).
+**What does Zama actually hide?** Your sealed loadout until both crews lock, your stake and balance, your auction bid, your prediction, your exact rating, and the match and benchmark seeds until it's fair to open them. See [the table](#why-this-needs-zama).
 
 **Who can decrypt my values?** Only you (by signing a user-decrypt request in your browser) and the contracts that use them. Public results are opened through the Zama KMS with a proof the contract verifies.
 
