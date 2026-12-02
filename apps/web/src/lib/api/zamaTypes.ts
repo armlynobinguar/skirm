@@ -23,6 +23,29 @@ export interface SealedAuctionCard {
   buyer: { id: string; handle: string | null } | null;
 }
 
+/** GET /zama/drops: the CosmeticDrops address and what the caller's opened drops gave. */
+export interface DropsInfo {
+  /** The CosmeticDrops address (lower-case). */
+  contract: string;
+  /** The caller's linked EVM address (drops are granted to it), or null. */
+  address: string | null;
+  /** Item id granted for each opened drop, by drop id (lower-case). */
+  fulfilled: Record<string, string>;
+}
+
+/** POST /zama/drops/:dropId/fulfil. */
+export interface DropFulfilled {
+  dropId: string;
+  roll: number;
+  rarity: number;
+  /** The item the drop gave (null: the player already owned every item it could give). */
+  itemId: string | null;
+  /** It had been granted before. */
+  already: boolean;
+  /** Item ids the account owns now. */
+  owned: string[];
+}
+
 export interface SealedAuctionList {
   /** The SkillAuction address these auctions live on (lower-case). */
   contract: string;

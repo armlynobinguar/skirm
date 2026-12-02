@@ -58,6 +58,11 @@ export const VISIBILITY = {
     { value: 'The seed', who: 'Only the platform operator until the results are posted, or the reveal window passes. Then everyone.', state: 'open' },
     { value: 'The prompt hash, results hash and score', who: 'Everyone.', state: 'open' },
   ],
+  drops: [
+    { value: 'What is in your drop (its rarity)', who: 'Only your wallet, not skirm, until you open it. Never opened: nobody else, for good.', state: 'sealed' },
+    { value: 'That you earned a drop, and when', who: 'Everyone (the grant transaction).', state: 'open' },
+    { value: 'The rarity of an opened drop', who: 'Everyone, with a proof.', state: 'open' },
+  ],
 } as const satisfies Record<string, readonly VisibilityRow[]>;
 
 export type VisibilityTopic = keyof typeof VISIBILITY;

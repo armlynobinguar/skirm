@@ -5,6 +5,8 @@
 // are bought with paid credits only (POST /cosmetics/:id/buy; a 402 links to credits). Purely visual:
 // the arena draws it (features/arena/cosmetics.ts), the engine never sees it. When the server has the
 // NEP-245 contract on (GET /cosmetics `onchain`), owned items show their mint and can be minted.
+// With NEXT_PUBLIC_ZAMA_ENABLED, a "Drops 🔒" shelf below lists the cosmetic drops earned in ranked
+// (rarity sealed on chain until opened; an opened drop's item shows up in the slots above).
 import {
   COSMETIC_SLOTS,
   EQUIP_COSMETICS,
@@ -16,6 +18,7 @@ import { Badge, Button, fmt } from '@skirm/ui';
 import Link from 'next/link';
 import { useToast } from '@/components/toast/ToastProvider';
 import { AgentPortrait } from '@/features/arena/AgentPortrait';
+import { ZamaDropsSlot } from '@/features/zama/drops/ZamaDropsSlot';
 import { errorCopy, isApiError } from '@/lib/api/errors';
 import { useBuyCosmetic, useCosmetics, useEquipCosmetic, useMintCosmetic } from '@/lib/api/queries';
 import { config } from '@/lib/config';
@@ -208,6 +211,8 @@ export function CosmeticsEditor({ agentId, name, onDone }: CosmeticsEditorProps)
             )}
           </p>
         ) : null}
+
+        <ZamaDropsSlot />
 
         <div className={s.lookActions}>
           <span className={s.lookSpacer} aria-hidden="true" />

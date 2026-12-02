@@ -26,6 +26,8 @@ export interface ZamaConfig {
     predictions?: HexAddress | null;
     /** PrivateLadder: encrypted ratings, public tiers ("My rank"). */
     ladder?: HexAddress | null;
+    /** CosmeticDrops: earned cosmetic drops, rarity drawn on chain and sealed (not deployed yet). */
+    drops?: HexAddress | null;
   };
 }
 
@@ -51,5 +53,6 @@ export const zamaConfig: ZamaConfig = {
     benchmarks: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BENCHMARK_ADDRESS) ?? sepolia.contracts.BenchmarkSeeds,
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
     ladder: parseAddress(process.env.NEXT_PUBLIC_ZAMA_LADDER_ADDRESS) ?? sepolia.contracts.PrivateLadder,
+    drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
   },
 };
