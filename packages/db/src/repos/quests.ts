@@ -5,7 +5,7 @@
 // A quest reward refills the free allowance of the day, never past the daily allowance and only
 // by credits actually spent today (credits still held by an open match come back on settle), so a
 // claim never makes free credits out of nothing: holds still draw on the global free budget.
-import { and, eq, gte, inArray, or, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, or, sql } from 'drizzle-orm';
 import { DEFAULT_LEDGER_CONFIG } from '@skirm/ledger';
 import { achievementById, cosmeticById, type QuestMatch, type QuestPeriod } from '@skirm/shared';
 import type { Executor } from '../client';
@@ -255,16 +255,34 @@ export class QuestsRepo {
     return this.achievements(accountId);
   }
 
-  /** none | failed → pending, for one minter at a time. False when another mint holds it or it is done. */
-  async startBadge(accountId: string, achievementId: string, owner: string, tokenId: string): Promise<boolean> {
+  /**
+   * none | failed → pending, for one minter at a time. False when another mint holds it or it is
+   * done. `from` widens the statuses a mint may start from (the Zama badges also replace a `local`
+   * record, which never went on chain), and `stalePendingBefore` takes over a pending mint started
+   * before that time (its process died before finishing). The start time is kept in `badgeAt`.
+   */
+  async startBadge(
+    accountId: string,
+    achievementId: string,
+    owner: string,
+    tokenId: string,
+    opts: { from?: readonly Exclude<BadgeStatus, 'pending'>[]; stalePendingBefore?: Date } = {},
+  ): Promise<boolean> {
+    const from = opts.from ?? (['none', 'failed'] as const);
+    const startable = opts.stalePendingBefore
+      ? or(
+          inArray(achievementsUnlocked.badgeStatus, [...from]),
+          and(eq(achievementsUnlocked.badgeStatus, 'pending'), lt(achievementsUnlocked.badgeAt, opts.stalePendingBefore)),
+        )
+      : inArray(achievementsUnlocked.badgeStatus, [...from]);
     const rows = await this.db
       .update(achievementsUnlocked)
-      .set({ badgeStatus: 'pending', badgeOwner: owner, badgeTokenId: tokenId })
+      .set({ badgeStatus: 'pending', badgeOwner: owner, badgeTokenId: tokenId, badgeAt: new Date(this.clock()) })
       .where(
         and(
           eq(achievementsUnlocked.accountId, accountId),
           eq(achievementsUnlocked.achievementId, achievementId),
-          inArray(achievementsUnlocked.badgeStatus, ['none', 'failed']),
+          startable,
         ),
       )
       .returning({ id: achievementsUnlocked.achievementId });

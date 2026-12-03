@@ -7,6 +7,7 @@ import type {
   BenchmarkSeeder,
   RegistryJobData,
   Registry,
+  SeasonPrizesOperator,
   SeasonsChain,
   Vault,
 } from '@skirm/server';
@@ -50,6 +51,11 @@ export interface WorkerDeps {
    * drawn on chain. Absent or null: the keyed-hash seeds from benchSecret.
    */
   benchmarkSeeder?: BenchmarkSeeder | null;
+  /**
+   * SeasonPrizes as the operator (ZAMA_ENABLED, deployed, ZAMA_OPERATOR_PRIVATE_KEY): each locked
+   * season's top N is paid its cSKIRM prize confidentially. Absent or null: no on-chain prizes.
+   */
+  seasonPrizes?: SeasonPrizesOperator | null;
   clock: Clock;
   logger: Logger;
 }
