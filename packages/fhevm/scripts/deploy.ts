@@ -6,12 +6,13 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
- * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, or `CosmeticDrops` to add
- * the earned cosmetic drops, not deployed yet), CREDITS_OWNER (defaults to the
+ * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, `CosmeticDrops` to add
+ * the earned cosmetic drops, not deployed yet, or `SeasonPrizes` to add the confidential season
+ * prize pools), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
  *
@@ -43,6 +44,11 @@
  * CosmeticDrops (earned cosmetic drops, not deployed yet: `DEPLOY_CONTRACTS=CosmeticDrops`) takes
  * DROPS_OPERATOR (grants the drops; default MATCH_OPERATOR, else the deployer; the realtime server
  * holds its key as ZAMA_OPERATOR_PRIVATE_KEY).
+ * SeasonPrizes (not deployed yet) escrows the cSKIRM season pools, so it takes the same cSKIRM
+ * address, PRIZES_OPERATOR (posts each season's top N at season close; default MATCH_OPERATOR, else
+ * the deployer; the worker signs with that account's key as ZAMA_OPERATOR_PRIVATE_KEY) and
+ * SEASON_PRIZE_SPLITS (comma list of basis points per place, best first, 1..10 places summing to at
+ * most 10000; default the off-chain season split 3000,2000,1500,500,500,500,500,500,500,500).
  */
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { ethers, network } from "hardhat";
@@ -52,6 +58,19 @@ import { writeGeneratedModule } from "./lib/generate";
 
 const DEFAULT_FAUCET_AMOUNT = 1_000n * 10n ** 6n;
 const DEFAULT_FAUCET_COOLDOWN = 24n * 60n * 60n;
+/** The off-chain season split (packages/shared DEFAULTS.season.splitBps). */
+const DEFAULT_SEASON_SPLITS = [3000, 2000, 1500, 500, 500, 500, 500, 500, 500, 500];
+
+/** SEASON_PRIZE_SPLITS, else the default split; throws on anything SeasonPrizes would reject. */
+function seasonSplits(): number[] {
+  const raw = process.env.SEASON_PRIZE_SPLITS?.trim();
+  if (!raw) return DEFAULT_SEASON_SPLITS;
+  const splits = raw.split(",").map((s) => Number(s.trim()));
+  const sum = splits.reduce((a, b) => a + b, 0);
+  if (splits.length < 1 || splits.length > 10 || splits.some((b) => !Number.isInteger(b) || b < 0 || b > 10_000) || sum > 10_000)
+    throw new Error(`SEASON_PRIZE_SPLITS: "${raw}" is not 1..10 basis points summing to at most 10000`);
+  return splits;
+}
 
 type ContractName = (typeof EXPORTED_CONTRACTS)[number];
 
@@ -123,6 +142,11 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
     }
     case "CosmeticDrops":
       return [envAddress("DROPS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
+    case "SeasonPrizes": {
+      const credits = envAddress("CREDITS_ADDRESS", contracts.ConfidentialSkirmCredits?.address ?? "");
+      if (!credits) throw new Error("SeasonPrizes needs cSKIRM: deploy ConfidentialSkirmCredits first or set CREDITS_ADDRESS");
+      return [credits, envAddress("PRIZES_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address)), seasonSplits()];
+    }
   }
 }
 
