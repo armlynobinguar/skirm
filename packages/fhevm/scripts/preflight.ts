@@ -33,6 +33,7 @@ async function main(): Promise<void> {
     PrivateLadder: [ethers.ZeroAddress, placeholder, 200],
     CosmeticDrops: [placeholder],
     SeasonPrizes: [placeholder, placeholder, [3000, 2000, 1500, 500, 500, 500, 500, 500, 500, 500]],
+    SkirmBadges: [placeholder],
     SealedDraft: [],
   };
   let total = 0n;
