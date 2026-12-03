@@ -9,7 +9,9 @@
 // own tally (funding + the fee share of market sales), and the card says so in plain words. An empty
 // pool says how it fills instead of showing 0.00 NEAR.
 // Prizes are paid in NEAR: with config.near.enabled off (the default) the season shows no pool and no
-// projected prize, and ranked results point to the private ladder on Sepolia instead of NEAR.
+// projected prize, and ranked results point to the private ladder on Sepolia instead of NEAR. With
+// Zama on, the season's prizes come back in cSKIRM instead (SeasonPrizes: an encrypted pool, the top
+// N paid confidentially), in the card the Zama slot mounts under the scoring line.
 // The tab is kept in the URL (?tab=alltime|maps|skills) for sharing; the season is the default.
 import { DEFAULTS } from '@skirm/shared';
 import { Tabs, fmt } from '@skirm/ui';
@@ -28,6 +30,7 @@ import { useApi } from '@/lib/services';
 import s from './pvp.module.css';
 import { fmtCountdown, nearText, sumYocto, useNow } from './pvpUtil';
 import { ByMap, SkillsBoard } from './RankedBoards';
+import { ZamaSeasonPrizesSlot } from '@/features/zama/prizes/ZamaPrizeSlots';
 
 type Tab = 'season' | 'alltime' | 'maps' | 'skills';
 
@@ -126,6 +129,8 @@ function SeasonBody({ season, you }: { season: Season; you: Standing | undefined
         Ranked wins earn {DEFAULTS.season.points.win} points, draws {DEFAULTS.season.points.draw}, losses{' '}
         {DEFAULTS.season.points.loss}.
       </p>
+      {/* NEAR off: the season's prizes are paid in cSKIRM on Zama (renders nothing unless it is on and deployed). */}
+      {config.near.enabled ? null : <ZamaSeasonPrizesSlot season={season.number} />}
       <QueryView
         query={standings}
         loading={<Skeleton rows={6} label="Loading the standings" />}

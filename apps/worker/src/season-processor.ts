@@ -12,12 +12,16 @@
 // otherwise its share goes to the contract's carry. A season is marked `pending` onchain before it
 // is locked, so one whose tick died between the lock and the chain write is sent by a later tick,
 // as is one whose chain write failed (`failed`).
+//
+// Zama: with a SeasonPrizes operator (season-prizes.ts) the tick then pays the newest locked seasons
+// the contract has not paid yet: their top N get their split of the encrypted cSKIRM pool.
 import type { SeasonRow } from '@skirm/db';
 import { SEASON } from '@skirm/shared';
 import type { SeasonStandingInput } from '@skirm/server';
 import { errorCode, type WorkerDeps } from './deps';
+import { payLockedSeasonPrizes, type PrizeStatus } from './season-prizes';
 
-export type SeasonDeps = Pick<WorkerDeps, 'repos' | 'logger' | 'clock' | 'seasons'>;
+export type SeasonDeps = Pick<WorkerDeps, 'repos' | 'logger' | 'clock' | 'seasons' | 'seasonPrizes'>;
 
 export interface SeasonTickOutcome {
   /** Number of the season open after the tick. */
@@ -26,6 +30,8 @@ export interface SeasonTickOutcome {
   locked: number[];
   /** Seasons whose standings reached the contract adapter this tick, with what it answered. */
   onchain: { number: number; status: string }[];
+  /** With a SeasonPrizes operator only: the locked seasons checked for a cSKIRM payout, with the result. */
+  prizes?: { number: number; status: PrizeStatus }[];
 }
 
 /** How many failed chain writes a tick looks back over (newest seasons first). */
@@ -64,7 +70,10 @@ export async function processSeasonTick(deps: SeasonDeps): Promise<SeasonTickOut
     onchain.push({ number: s.number, status: await settleOnchain(deps, s) });
 
   const current = await repos.seasons.ensureCurrent(now);
-  return { current: current.number, locked, onchain };
+  const { seasonPrizes } = deps;
+  if (!seasonPrizes) return { current: current.number, locked, onchain };
+  const prizes = await payLockedSeasonPrizes({ repos, logger, seasonPrizes });
+  return { current: current.number, locked, onchain, prizes };
 }
 
 /**
