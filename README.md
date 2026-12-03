@@ -67,6 +67,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `BenchmarkSeeds` | [`0x14652eFa5938480798840635BffEDEb5F6608D72`](https://sepolia.etherscan.io/address/0x14652eFa5938480798840635BffEDEb5F6608D72) | [Sourcify](https://sourcify.dev/#/lookup/0x14652eFa5938480798840635BffEDEb5F6608D72) | Commit, publish and reveal of hidden benchmark seeds ([benchmarks](docs/benchmarks.md#seeds-drawn-on-chain-zama)) |
 | `MatchPredictions` | [`0x683A95c91669b7e657323F8B74e616F647DB3359`](https://sepolia.etherscan.io/address/0x683A95c91669b7e657323F8B74e616F647DB3359) | [Sourcify](https://sourcify.dev/#/lookup/0x683A95c91669b7e657323F8B74e616F647DB3359) | Confidential spectator predictions with a hidden pool split ([predictions](docs/predictions.md)) |
 | `PrivateLadder` | [`0xD87047D054c09972e4807c35174FcB46AdCeE841`](https://sepolia.etherscan.io/address/0xD87047D054c09972e4807c35174FcB46AdCeE841) | [Sourcify](https://sourcify.dev/#/lookup/0xD87047D054c09972e4807c35174FcB46AdCeE841) | Encrypted ratings with a simplified Elo evaluated under FHE, public tiers only |
+| `SeasonPrizes` | not deployed yet | n/a | Season prize pools in cSKIRM: encrypted contributions, the ladder's top N paid their split by confidential transfer |
 | `CosmeticDrops` | not deployed yet | | Earned cosmetic drops: rarity drawn with FHE randomness, sealed until the player opens it ([README](packages/fhevm/README.md#cosmeticdrops-earned-drops-rarity-sealed-until-you-open-it-not-deployed-yet)) |
 
 ## How fairness works
