@@ -86,5 +86,9 @@ jobs:
           SEPOLIA_RPC_URL: ${{ vars.SEPOLIA_RPC_URL }}
           ZAMA_RELAYER_URL: ${{ vars.ZAMA_RELAYER_URL }}
           ZAMA_LADDER_MATCHMAKING: ${{ vars.ZAMA_LADDER_MATCHMAKING }}
+          # "Get started on Sepolia" test ETH drip: the key is the <env>-zama-drip-key secret in Secret
+          # Manager (api only); empty values keep the defaults (0.0005 ETH, 50 drips a day).
+          ZAMA_DRIP_WEI: ${{ vars.ZAMA_DRIP_WEI }}
+          ZAMA_DRIP_DAILY_CAP: ${{ vars.ZAMA_DRIP_DAILY_CAP }}
           # Pushes deploy only the pieces whose inputs changed (scripts/deploy-gcp.sh, "Only what changed").
           SERVICES: ${{ inputs.services || 'auto' }}

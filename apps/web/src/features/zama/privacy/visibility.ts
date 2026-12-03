@@ -47,6 +47,12 @@ export const VISIBILITY = {
     { value: 'The two totals', who: 'Nobody while predictions are open. Then everyone.', state: 'open' },
     { value: 'Which wallets predicted and claimed', who: 'Everyone.', state: 'open' },
   ],
+  prizes: [
+    { value: 'The season pool', who: 'Nobody, not even the game server. The split is public, so an open pool would give every prize away.', state: 'sealed' },
+    { value: 'What you added to the pool', who: 'Only your wallet.', state: 'sealed' },
+    { value: 'Each prize', who: 'Only the winner who was paid it.', state: 'sealed' },
+    { value: 'Who placed, and how many added to the pool', who: 'Everyone.', state: 'open' },
+  ],
   ladder: [
     { value: 'Your exact rating', who: 'Only your wallet, for good. Not other players, not skirm, not the game server.', state: 'sealed' },
     { value: 'Each rating change', who: 'Only your wallet: you see the new number, nobody sees the step.', state: 'sealed' },

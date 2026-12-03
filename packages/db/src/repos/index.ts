@@ -31,6 +31,7 @@ import { SkillsRepo } from './skills';
 import { TournamentsRepo } from './tournaments';
 import { tx, type Clock } from './util';
 import { V2MatchesRepo } from './v2-matches';
+import { ZamaDripsRepo } from './zama-drips';
 
 export interface Repos {
   db: Executor;
@@ -89,6 +90,8 @@ export interface Repos {
   agentAccounts: AgentAccountsRepo;
   /** Sealed-bid skill auctions on SkillAuction (Sepolia): the on-chain id to skill version map. */
   auctions: AuctionsRepo;
+  /** "Get started on Sepolia": test ETH drips to linked EVM addresses (their daily limits). */
+  drips: ZamaDripsRepo;
   /** Runs `fn` with repositories bound to one transaction. */
   transaction<T>(fn: (repos: Repos) => Promise<T>): Promise<T>;
 }
@@ -138,6 +141,7 @@ export function createRepos(db: Executor, opts: ReposOptions = {}): Repos {
     relay: new RelayRepo(db),
     agentAccounts: new AgentAccountsRepo(db),
     auctions: new AuctionsRepo(db),
+    drips: new ZamaDripsRepo(db),
     transaction: (fn) => tx(db, (t) => fn(createRepos(t, opts))),
   };
 }
@@ -173,4 +177,5 @@ export * from './seasons';
 export * from './skills';
 export * from './tournaments';
 export * from './v2-matches';
+export * from './zama-drips';
 export { isUniqueViolation, nextUtcMidnight, rowsOf, utcDay, utcDayStart, type Clock } from './util';

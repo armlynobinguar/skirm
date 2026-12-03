@@ -37,7 +37,9 @@
 # ZAMA_RELAYER_URL and ZAMA_LADDER_MATCHMAKING pass through when set. The operator key (settles
 # sealed matches, commits benchmark seeds, runs prediction markets, reports to the private ladder) is
 # the <env>-zama-operator-key secret (ZAMA_OPERATOR_PRIVATE_KEY); without it the servers only read
-# the chain. Contract addresses come from packages/fhevm/generated, bundled into every image.
+# the chain. Contract addresses come from packages/fhevm/generated, bundled into every image. The
+# "Get started on Sepolia" test ETH drip pays from the <env>-zama-drip-key secret (ZAMA_DRIP_KEY, api
+# only; falls back to the operator key); ZAMA_DRIP_WEI and ZAMA_DRIP_DAILY_CAP pass through when set.
 # Database (docs/deploy.md, Database): DATABASE_URL is the <env>-database-url secret (the Supabase
 # session pooler with sslmode=require). Passed through when set: DATABASE_POOL_MAX (per process,
 # default 5) and DATABASE_SSL; the optional <env>-database-ssl-ca secret becomes DATABASE_SSL_CA.
@@ -168,7 +170,7 @@ ENV_VARS+="@SKILL_KEK_KMS=projects/$PROJECT/locations/$R/keyRings/skill-vault/cr
 ENV_VARS+="@PUBLIC_API_URL=$API_URL@PUBLIC_WS_URL=$WS_URL@CORS_ORIGINS=$CORS"
 for v in LLM_BASE_URL LLM_MODEL LLM_PLANNER_MODEL LLM_PRICE_INPUT_USD LLM_PRICE_OUTPUT_USD LLM_MODELS \
   BACKING_CONTRACT NEAR_RENTALS_ONCHAIN RELAYER_ACCOUNT_ID RELAYER_FREE_TXS DATABASE_POOL_MAX DATABASE_SSL \
-  ZAMA_ENABLED SEPOLIA_RPC_URL ZAMA_RELAYER_URL ZAMA_LADDER_MATCHMAKING; do
+  ZAMA_ENABLED SEPOLIA_RPC_URL ZAMA_RELAYER_URL ZAMA_LADDER_MATCHMAKING ZAMA_DRIP_WEI ZAMA_DRIP_DAILY_CAP; do
   if [ -n "${!v:-}" ]; then
     # '@' is the list delimiter; a value holding one would split into a bogus variable.
     if [[ ${!v} == *@* ]]; then echo "$v must not contain '@'" >&2; exit 1; fi
@@ -200,6 +202,11 @@ fi
 # Only the api reads OPS_TOKEN (GET /ops/stats for the skirm-ops dashboard); without the secret the route is off.
 API_SECRETS=$SECRETS
 if has_secret ops-token; then API_SECRETS+=",OPS_TOKEN=$ENV-ops-token:latest"; fi
+# The Sepolia test ETH drip (api only): its own funded key; without it the api pays drips from the operator key.
+if has_secret zama-drip-key; then API_SECRETS+=",ZAMA_DRIP_KEY=$ENV-zama-drip-key:latest"; fi
+# Achievement badges on Sepolia (SkirmBadges): the api mints with its own operator key so it never
+# races realtime for the shared operator's nonce; without it the api falls back to the operator key.
+if has_secret zama-badges-key; then API_SECRETS+=",ZAMA_BADGES_OPERATOR_PRIVATE_KEY=$ENV-zama-badges-key:latest"; fi
 # Gasless relay (api only): the api refuses to start with just one of RELAYER_ACCOUNT_ID and
 # RELAYER_PRIVATE_KEY, so require both or neither here.
 if has_secret relayer-private-key; then
@@ -242,7 +249,7 @@ print(json.dumps({"launchStage": "BETA", "scaling": {"manualInstanceCount": 1}, 
   "serviceAccount": t["serviceAccount"], "vpcAccess": t["vpcAccess"],
   # api-only secrets stay on the api.
   "containers": [{"image": sys.argv[1],
-                  "env": [e for e in c["env"] if e["name"] not in ("OPS_TOKEN", "RELAYER_PRIVATE_KEY")],
+                  "env": [e for e in c["env"] if e["name"] not in ("OPS_TOKEN", "RELAYER_PRIVATE_KEY", "ZAMA_DRIP_KEY", "ZAMA_BADGES_OPERATOR_PRIVATE_KEY")],
                   "resources": {"limits": c["resources"]["limits"]}}]}}))' "$REG/worker:$TAG")
   if curl -fsS -o /dev/null -H "$AUTH" "$RUN/workerPools/worker-$ENV"; then
     op=$(curl -fsS -X PATCH -H "$AUTH" -H 'Content-Type: application/json' -d "$body" "$RUN/workerPools/worker-$ENV")

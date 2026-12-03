@@ -16,6 +16,7 @@ import type {
   BenchmarkJobData,
   CosmeticsChain,
   DepositVerifier,
+  DripDeps,
   DropsReader,
   ExternalTurnStore,
   SafePostOptions,
@@ -26,6 +27,7 @@ import type {
   OwnershipReader,
   ServerConfig,
   Vault,
+  ZamaBadgeMinter,
 } from '@skirm/server';
 
 /** Nest injection token for ApiDeps. */
@@ -120,10 +122,20 @@ export interface ApiDeps {
    */
   auctions?: AuctionReader;
   /**
+   * "Get started on Sepolia": the test ETH drip (ZAMA_ENABLED plus ZAMA_DRIP_KEY or the operator
+   * key). Absent: GET /zama/drip says it is off and POST answers 404 `drip_disabled`.
+   */
+  drip?: DripDeps;
+  /**
    * Earned cosmetic drops on Sepolia (ZAMA_ENABLED, CosmeticDrops deployed): reads a claimed drop's
    * public rarity to grant its item. Absent: the /zama/drops routes answer 404.
    */
   drops?: DropsReader;
+  /**
+   * Soulbound achievement badges on Sepolia (ZAMA_ENABLED, SkirmBadges deployed, an operator key):
+   * mints to the linked EVM address with the stat encrypted server-side. Absent: the NEAR badges above.
+   */
+  zamaBadges?: ZamaBadgeMinter;
   /** Benchmarks queued at mint and buyers' trials (the worker plays them). */
   benchmarkQueue: BenchmarkQueue;
   /** Daily model spend for GET /ops/stats (absent: the route reports it as unavailable). */

@@ -163,6 +163,8 @@ The confidential features run on FHEVM contracts on Sepolia. Your browser encryp
 | PUT | `/zama/evm-link` | Link an EVM address: `{ address, signature }`, a `personal_sign` of the link message |
 | GET | `/zama/auctions` | Registered sealed-bid skill auctions, open first (`?skillId=`) |
 | POST | `/zama/auctions` | Register your on-chain auction: `{ skillId, version, auctionId }` |
+| GET | `/zama/drip` | The Sepolia test ETH drip: `{ enabled, amountWei, address, nextAt }` |
+| POST | `/zama/drip` | Send test ETH to your linked address, once a day per account and per address (`429 drip_cooldown`, `429 drip_daily_cap`) |
 
 The auction routes answer `404 auctions_disabled` unless the server runs with `ZAMA_ENABLED`.
 

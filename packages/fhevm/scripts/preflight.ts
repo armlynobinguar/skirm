@@ -32,6 +32,8 @@ async function main(): Promise<void> {
     MatchPredictions: [placeholder, ethers.ZeroAddress, placeholder, ethers.ZeroAddress, 0],
     PrivateLadder: [ethers.ZeroAddress, placeholder, 200],
     CosmeticDrops: [placeholder],
+    SeasonPrizes: [placeholder, placeholder, [3000, 2000, 1500, 500, 500, 500, 500, 500, 500, 500]],
+    SkirmBadges: [placeholder],
   };
   let total = 0n;
   for (const name of EXPORTED_CONTRACTS) {

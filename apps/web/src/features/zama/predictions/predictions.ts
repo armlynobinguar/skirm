@@ -8,7 +8,7 @@
 // proof: then the odds show. After the match the winner claims: the payout is a ciphertext only the
 // claimant can decrypt (a loser's is an encrypted 0, which looks the same on chain).
 import { MatchPredictionsAbi } from '@skirm/fhevm/generated';
-import { PREDICTION_CLOSE_TICK, predictionOdds, predictionStatus, type PredictionStatus } from '@skirm/shared';
+import { BlockFloor, PREDICTION_CLOSE_TICK, predictionOdds, predictionStatus, type PredictionStatus } from '@skirm/shared';
 import { Contract, id as keccakUtf8, type ContractRunner } from 'ethers';
 import { zamaConfig, type HexAddress } from '@/lib/zama/config';
 import { MAX_U64, checkUint, isZeroHandle, toHex, userDecrypt, type Hex, type TypedDataSigner } from '@/lib/zama/fhe';
@@ -63,10 +63,13 @@ type Tx = { hash: string; wait: () => Promise<unknown> };
 
 /** The MatchPredictions calls the page needs (an interface, so tests fake the chain). */
 export interface PredictionsApi {
-  get(matchId: string): Promise<ChainMarket>;
-  mine(matchId: string, who: string): Promise<MyPrediction>;
+  /** At `blockTag` (a receipt's block) when given, so a read right after a transaction reflects it. */
+  get(matchId: string, blockTag?: number): Promise<ChainMarket>;
+  mine(matchId: string, who: string, blockTag?: number): Promise<MyPrediction>;
   predict(matchId: string, enc: EncryptedPrediction): Promise<string>;
   claim(matchId: string): Promise<string>;
+  /** The block of the latest transaction this api sent (absent on fakes: reads use the latest). */
+  readonly floor?: BlockFloor;
 }
 
 /** getMarket's tuple as ChainMarket. */
@@ -85,14 +88,18 @@ export function parseMarket(m: { closesAt: bigint; status: bigint; winner: bigin
 /** MatchPredictions through ethers: reads on `runner`, writes signed by it (a JsonRpcSigner). */
 export function predictionsApi(runner: ContractRunner, address: string = predictionsAddress()): PredictionsApi {
   const c = new Contract(address, MatchPredictionsAbi, runner);
+  const floor = new BlockFloor();
   const send = async (fn: string, ...args: unknown[]) => {
-    const { tx } = await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>);
+    const { tx, receipt } = await trackTx(() => c.getFunction(fn)(...args) as Promise<Tx>);
+    floor.note(receipt);
     return tx.hash;
   };
+  const at = (blockTag?: number) => (blockTag ? [{ blockTag }] : []);
   return {
-    get: async (matchId) => parseMarket(await c.getFunction('getMarket')(marketKey(matchId))),
-    async mine(matchId, who) {
-      const [side, stake, payout, claimed] = (await c.getFunction('predictionOf')(marketKey(matchId), who)) as [string, string, string, boolean];
+    floor,
+    get: async (matchId, blockTag) => parseMarket(await c.getFunction('getMarket')(marketKey(matchId), ...at(blockTag))),
+    async mine(matchId, who, blockTag) {
+      const [side, stake, payout, claimed] = (await c.getFunction('predictionOf')(marketKey(matchId), who, ...at(blockTag))) as [string, string, string, boolean];
       return { side: side as Hex, stake: stake as Hex, payout: payout as Hex, claimed: !!claimed };
     },
     predict: (matchId, enc) => send('predict', marketKey(matchId), enc.side, enc.amount, enc.inputProof),
