@@ -16,6 +16,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
 | `SeasonPrizes` (not deployed yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
 | `CosmeticDrops` (**not deployed yet**) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
+| `AgentRentals` (**not deployed yet**) | One-match agent rentals paid in cSKIRM with sealed prices: the owner's per-match price and the renter's payment stay ciphertexts; the contract checks `amount >= price` under FHE, pays the owner, refunds the change (or everything when short), and only "the rental happened" goes public. See below. |
 
 ## Setup
 
@@ -411,6 +412,65 @@ of a bid does not grow with the number of bidders.
 api refuses both). The auction moves the Exchange's ownership record; with the legacy integration
 on (`NEAR_ENABLED`), moving its skill token is left to a follow-up. An
 auction nobody finalizes stays in `Closing` (anyone can finalize; the seller has the incentive).
+
+## AgentRentals: agent rentals in cSKIRM with sealed prices (not deployed yet)
+
+A player can rent another player's agent for one match: the agent plays with its owner's skills,
+which the renter never sees (realtime withholds their plans). Here the price is sealed too: the owner
+posts an encrypted per-match price, the renter pays an encrypted amount, and neither number is ever
+public. Played from the agent editor ("Offer for rent 🔒") and the crew screen ("Rent 🔒 for one
+match") when `NEXT_PUBLIC_ZAMA_ENABLED=1` and NEAR is off.
+
+**Flow.**
+
+1. *Offer*: `postOffer(agentRef, encPrice, proof)`. `agentRef = keccak256("skirm-agent:<agentId>")`
+   (`agentRefPreimage` in `packages/shared/src/sealed-rental.ts`) ties the offer to one off-chain agent
+   without putting its name or skills on chain. The fee and the owner's share are computed from the
+   price under FHE right away, with the fee terms of that moment. The owner registers it with the api
+   (`POST /zama/rentals/offers`), which checks the `OfferPosted` event: its owner is the caller's linked
+   EVM address and its agent reference is an agent the caller owns.
+2. *Rent*: `rent(offerId, encAmount, proof)`, after making AgentRentals a cSKIRM operator once. The
+   contract pulls the amount (a short balance moves 0, as everywhere in ERC-7984), then, branch-free:
+   `ok = transferred >= price`; the owner gets `ok ? price - fee : 0`, the treasury `ok ? fee : 0`, and
+   the renter `ok ? transferred - price : transferred` back, all in the same transaction. Exact pay
+   refunds 0, overpay refunds the change, underpay refunds everything. `ok` is made publicly
+   decryptable (`RentRequested(passId, offerId, renter, okHandle)`).
+3. *Confirm* (anyone; the renter's tab does it): `confirm(passId, clear, proof)` checks the KMS proof
+   and emits `Rented(passId, offerId, renter)` or `RentRefused(...)`.
+4. *Pass*: the renter's tab sends the confirm transaction hash to the api
+   (`POST /zama/rentals/passes { txHash }`). The api reads the receipt from Sepolia, takes the `Rented`
+   events this contract emitted for the caller's linked address, checks the pass with `getPass` and
+   records a one-match pass in the existing `rentals` table, keyed by the contract and pass id so a
+   retry never grants twice. The pass is used up like any other (a void match keeps it).
+5. *Withdraw*: `withdrawOffer(offerId)`, the owner only. Rentals already paid still confirm.
+
+**What stays hidden, from whom.**
+
+| Value | Who can decrypt it |
+| --- | --- |
+| The price per match | The owner only, for good |
+| What a renter sent | That renter only, for good |
+| What the owner was paid, the change refunded | Each through its own cSKIRM balance |
+| Whether the payment covered the price | Everyone, after `confirm` (one bit: a rental either happens or not) |
+| Who rented which offer, and the pass id | Everyone (`Rented`) |
+| How many rentals an offer had | Everyone (`getOffer(id).rentals`) |
+
+**Why FHE.** On a transparent chain every rental shows its price, so owners undercut each other to
+the last unit and every renter's spending is public. Here the price is a ciphertext the contract
+compares against, and the only thing that becomes public is that a rental happened.
+
+**Gas and HCU** (FHEVM mock, `npx hardhat test test/AgentRentals.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `postOffer` (with a fee: 128-bit multiply and divide) | 423,346 | 2,083,096 | 2,083,064 |
+| `rent` (pull, compare, three transfers) | 1,498,056 | 2,823,256 | 1,217,000 |
+| `confirm` | 96,370 | 0 | 0 |
+
+**Known limits.** An owner can post an encrypted price of 0 (the UI refuses it; the contract cannot
+check without opening the price). An offer withdrawn on chain but not through the api stays listed
+until its next rental attempt reverts. A rental nobody confirms keeps the renter's change paid back
+already, but grants no pass until someone sends `confirm`.
 
 ## BenchmarkSeeds: hidden benchmark seeds drawn on chain
 
@@ -814,7 +874,10 @@ and the operator queue only orders sends within one process, so sharing realtime
 transactions race for a nonce. `ZAMA_BADGES_ADDRESS` / `NEXT_PUBLIC_ZAMA_BADGES_ADDRESS` override the
 address. **Not deployed yet.**
 
-To verify:
+AgentRentals is **not deployed yet**: add it with `DEPLOY_CONTRACTS=AgentRentals`. Its constructor
+is `(credits, treasury, feeBps)`: the same `CREDITS_ADDRESS` and `TREASURY`, and `RENTAL_FEE_BPS` (fee
+on the sealed price, at most 1000; default 0). The api reads it with `ZAMA_ENABLED=1`
+(`/zama/rentals`); `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS` override the address. To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -825,6 +888,7 @@ npx hardhat verify --network sepolia <benchmarkSeedsAddress> <operator> <revealW
 npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matchAddress> <operator> <treasury> <feeBps>
 npx hardhat verify --network sepolia <dropsAddress> <operator>
 npx hardhat verify --network sepolia <badgesAddress> <operator>
+npx hardhat verify --network sepolia <rentalsAddress> <creditsAddress> <treasury> <feeBps>
 ```
 
 (`scripts/verify-sources.ts` publishes every recorded contract, SeasonPrizes included, on Sourcify.)
