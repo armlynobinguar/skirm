@@ -55,8 +55,12 @@ describe("ConfidentialSkirmCredits", function () {
       expect(handle).to.not.eq(ethers.ZeroHash);
       expect(await balanceOf(alice)).to.eq(FAUCET_AMOUNT);
 
-      // Bob holds no ACL grant on Alice's balance, so decrypting it must fail.
-      await expect(fhevm.userDecryptEuint(FhevmType.euint64, handle, tokenAddress, bob)).to.be.rejected;
+      // A wallet with no ACL grant on Alice's balance cannot decrypt it. It is a fresh wallet, not a
+      // shared signer: the faucet mints a trivial encryption of a fixed amount, so the handle is the
+      // same for every claim of that amount, and a signer that claimed it in another suite
+      // (AgentRentals' renter is signer #2, our bob) already holds a grant on it.
+      const outsider = ethers.Wallet.createRandom(ethers.provider);
+      await expect(fhevm.userDecryptEuint(FhevmType.euint64, handle, tokenAddress, outsider)).to.be.rejected;
     });
 
     it("reverts a second claim inside the cooldown and allows it after", async function () {
