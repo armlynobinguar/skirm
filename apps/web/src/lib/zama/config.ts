@@ -28,6 +28,8 @@ export interface ZamaConfig {
     prizes?: HexAddress | null;
     /** CosmeticDrops: earned cosmetic drops, rarity drawn on chain and sealed (not deployed yet). */
     drops?: HexAddress | null;
+    /** SkirmBadges: soulbound achievement badges with an encrypted stat (not deployed yet). */
+    badges?: HexAddress | null;
     /** SealedTournament: FHE-random tournament brackets, cSKIRM entry and prizes (not deployed yet). */
     tournament?: HexAddress | null;
   };
@@ -57,6 +59,7 @@ export const zamaConfig: ZamaConfig = {
     // Not deployed yet: null in the generated module (`?? null` also covers an older module without the key).
     prizes: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PRIZES_ADDRESS) ?? sepolia.contracts.SeasonPrizes ?? null,
     drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
+    badges: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BADGES_ADDRESS) ?? sepolia.contracts.SkirmBadges,
     tournament: parseAddress(process.env.NEXT_PUBLIC_ZAMA_TOURNAMENT_ADDRESS) ?? sepolia.contracts.SealedTournament,
   },
 };
