@@ -2,12 +2,19 @@
 // and permanent achievements with optional soulbound badges (@skirm/shared quests).
 // Progress is derived from the player's ended matches; a quest reward refills the day's free
 // allowance (QuestsRepo.claim), an achievement may grant a premium cosmetic when it unlocks.
+//
+// Badges. With Zama on (deps.zamaBadges: ZAMA_ENABLED, SkirmBadges deployed, an operator key) a
+// badge is minted on Sepolia to the player's linked EVM address, with the stat behind it encrypted
+// by the server (only the holder can decrypt it): on its own when the achievement unlocks and the
+// address is linked, or with POST /achievements/:id/badge. Otherwise the legacy NEAR `badges`
+// contract (a no-op `local` record without a NEAR signer) as before.
 import { Controller, Get, HttpCode, Inject, Param, Post } from '@nestjs/common';
 import type { AccountRow, AchievementRow, QuestClaimRow } from '@skirm/db';
-import { badgeTokenId } from '@skirm/server';
+import { badgeTokenId, zamaBadgeId } from '@skirm/server';
 import {
   ACHIEVEMENTS,
   achievementById,
+  achievementStat,
   achievementStats,
   cosmeticById,
   drawQuests,
@@ -15,6 +22,8 @@ import {
   questProgress,
   questReward,
   questWindow,
+  type AchievementDef,
+  type AchievementStats,
   type QuestDef,
   type QuestMatch,
   type QuestWindow,
@@ -43,14 +52,26 @@ function questView(q: QuestDef, w: QuestWindow, matches: readonly QuestMatch[], 
   };
 }
 
+/** Token ids of badges minted on Sepolia (SkirmBadges): `sepolia:<badgeId>`. */
+const SEPOLIA_TOKEN_PREFIX = 'sepolia:';
+/** A pending Sepolia mint older than this was lost with its process: a new mint may take it over. */
+export const STALE_BADGE_MINT_MS = 10 * 60_000;
+
 function badgeView(row: AchievementRow | undefined) {
   if (!row || row.badgeStatus === 'none') return null;
+  const done = row.badgeStatus === 'minted' || row.badgeStatus === 'local';
   return {
     status: row.badgeStatus,
+    /** Where the badge lives: SkirmBadges on Sepolia, the legacy NEAR contract, or a local record. */
+    chain: row.badgeTokenId?.startsWith(SEPOLIA_TOKEN_PREFIX)
+      ? ('sepolia' as const)
+      : row.badgeStatus === 'local'
+        ? ('local' as const)
+        : ('near' as const),
     tokenId: row.badgeTokenId,
     txHash: row.badgeTx,
     owner: row.badgeOwner,
-    mintedAt: iso(row.badgeAt),
+    mintedAt: done ? iso(row.badgeAt) : null,
   };
 }
 
@@ -143,13 +164,58 @@ export class QuestsController {
       (a) => a.id,
     );
     const unlocked = fresh.length ? await quests.unlock(accountId, fresh) : rows;
-    return { stats, streak, unlocked };
+    return { stats, streak, unlocked, fresh };
+  }
+
+  /**
+   * Claims a Sepolia badge mint (pending) for one achievement: from none, failed or a `local`
+   * record (it never went on chain), or a pending mint gone stale. False when another mint holds it.
+   */
+  private claimSepoliaBadge(account: AccountRow & { evmAddress: string }, achievementId: string) {
+    const { quests } = this.deps.repos;
+    return quests.startBadge(account.id, achievementId, account.evmAddress, `${SEPOLIA_TOKEN_PREFIX}${zamaBadgeId(achievementId)}`, {
+      from: ['none', 'failed', 'local'],
+      stalePendingBefore: new Date(quests.now() - STALE_BADGE_MINT_MS),
+    });
+  }
+
+  /**
+   * Mints a claimed badge on Sepolia with the stat encrypted server-side (through the operator
+   * queue), and records the outcome. A mint already on chain (an earlier attempt whose answer was
+   * lost) counts as minted. Throws 502 `mint_failed` after recording `failed`.
+   */
+  private async sendSepoliaBadge(account: AccountRow & { evmAddress: string }, def: AchievementDef, stats: AchievementStats) {
+    const zama = this.deps.zamaBadges!;
+    const { quests } = this.deps.repos;
+    const onChain = () => zama.hasBadge(account.evmAddress, def.id).catch(() => false);
+    try {
+      const txHash = (await onChain()) ? null : await zama.mint({ player: account.evmAddress, achievementId: def.id, stat: achievementStat(def, stats) });
+      return await quests.finishBadge(account.id, def.id, 'minted', txHash);
+    } catch {
+      if (await onChain()) return quests.finishBadge(account.id, def.id, 'minted', null);
+      await quests.finishBadge(account.id, def.id, 'failed');
+      throw new ApiError(502, 'mint_failed', 'minting the badge on Sepolia failed, try again');
+    }
   }
 
   @Get('achievements')
   async achievements(@CurrentAccount() acc?: AccountRow) {
     const account = mustAccount(acc);
-    const { stats, streak, unlocked } = await this.syncAchievements(account.id);
+    const synced = await this.syncAchievements(account.id);
+    const { stats, streak } = synced;
+    let unlocked = synced.unlocked;
+    // Zama: a newly unlocked achievement goes straight to the linked EVM address as a badge. The
+    // claim is recorded before answering (the list shows it pending); the chain part runs after.
+    const evmAccount = withEvm(account);
+    if (this.deps.zamaBadges && evmAccount && synced.fresh.length) {
+      const claimed: AchievementDef[] = [];
+      for (const id of synced.fresh) {
+        const def = achievementById(id);
+        if (def && (await this.claimSepoliaBadge(evmAccount, id))) claimed.push(def);
+      }
+      for (const def of claimed) void this.sendSepoliaBadge(evmAccount, def, stats).catch(() => {});
+      if (claimed.length) unlocked = await this.deps.repos.quests.achievements(account.id);
+    }
     return {
       streak,
       achievements: ACHIEVEMENTS.map((a) => {
@@ -171,8 +237,10 @@ export class QuestsController {
   }
 
   /**
-   * Mints the achievement as a soulbound badge on the `badges` contract (ops key; a no-op locally,
-   * status `local`). Once per player and achievement: a minted badge is returned as is.
+   * Mints the achievement as a soulbound badge. With Zama on: SkirmBadges on Sepolia, to the linked
+   * EVM address (422 `evm_link_required` without one), the stat encrypted server-side; it waits for
+   * the transaction. Otherwise the legacy `badges` contract (ops key; a no-op locally, status
+   * `local`). Once per player and achievement: a minted badge is returned as is.
    */
   @Post('achievements/:id/badge')
   @HttpCode(200)
@@ -180,6 +248,7 @@ export class QuestsController {
     const account = mustAccount(acc);
     const def = achievementById(id);
     if (!def) throw notFound('achievement');
+    if (this.deps.zamaBadges) return this.mintSepoliaBadge(account, def);
     const badges = this.deps.near.badges;
     if (badges.kind === 'near' && !account.nearAccountId)
       throw new ApiError(422, 'near_account_required', 'link a NEAR account to mint a badge');
@@ -213,4 +282,21 @@ export class QuestsController {
       throw new ApiError(502, 'mint_failed', 'minting the badge on NEAR failed, try again');
     }
   }
+
+  private async mintSepoliaBadge(account: AccountRow, def: AchievementDef) {
+    const evmAccount = withEvm(account);
+    if (!evmAccount) throw new ApiError(422, 'evm_link_required', 'link an EVM address to mint a badge on Sepolia');
+    const { unlocked, stats } = await this.syncAchievements(account.id);
+    const row = unlocked.find((r) => r.achievementId === def.id);
+    if (!row) throw new ApiError(409, 'not_unlocked', 'unlock the achievement first');
+    if (row.badgeStatus === 'minted') return { badge: badgeView(row) };
+    if (!(await this.claimSepoliaBadge(evmAccount, def.id)))
+      throw new ApiError(409, 'mint_in_progress', 'this badge is being minted, try again shortly');
+    return { badge: badgeView(await this.sendSepoliaBadge(evmAccount, def, stats)) };
+  }
+}
+
+/** The account when it has linked an EVM address (badges on Sepolia go there), else null. */
+function withEvm(account: AccountRow): (AccountRow & { evmAddress: string }) | null {
+  return account.evmAddress ? (account as AccountRow & { evmAddress: string }) : null;
 }

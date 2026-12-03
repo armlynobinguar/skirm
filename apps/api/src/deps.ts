@@ -28,6 +28,7 @@ import type {
   OwnershipReader,
   ServerConfig,
   Vault,
+  ZamaBadgeMinter,
 } from '@skirm/server';
 
 /** Nest injection token for ApiDeps. */
@@ -131,6 +132,11 @@ export interface ApiDeps {
    * public rarity to grant its item. Absent: the /zama/drops routes answer 404.
    */
   drops?: DropsReader;
+  /**
+   * Soulbound achievement badges on Sepolia (ZAMA_ENABLED, SkirmBadges deployed, an operator key):
+   * mints to the linked EVM address with the stat encrypted server-side. Absent: the NEAR badges above.
+   */
+  zamaBadges?: ZamaBadgeMinter;
   /**
    * Gas-sponsored first transactions (EIP-7702, docs/gas-sponsorship.md): only with ZAMA_ENABLED,
    * ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS. Absent: /zama/sponsor says it is off and

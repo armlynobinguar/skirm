@@ -1,9 +1,17 @@
 import { screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Achievements, AchievementView } from '@/lib/api/types';
 import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { AchievementsCard } from './AchievementsCard';
+
+// Zama badges are off unless a test turns them on; the slot renders the badge directly (no next/dynamic).
+const zb = vi.hoisted(() => ({ on: false }));
+vi.mock('@/features/zama/badges/enabled', () => ({ zamaBadgesOn: () => zb.on }));
+vi.mock('@/features/zama/badges/ZamaBadgeSlot', async () => {
+  const { ZamaBadge } = await import('@/features/zama/badges/ZamaBadge');
+  return { ZamaBadgeSlot: ZamaBadge };
+});
 
 const item = (o: Partial<AchievementView> = {}): AchievementView => ({
   id: 'first_win',
@@ -92,5 +100,59 @@ describe('S16 achievements card with NEAR off (the default)', () => {
     expect(screen.queryByTestId('achievement-first_win-mint')).not.toBeInTheDocument();
     expect(screen.queryByTestId('achievement-first_match-badge')).not.toBeInTheDocument();
     expect(card).not.toHaveTextContent(/NEAR/);
+  });
+});
+
+describe('S16 achievements card with Zama badges on Sepolia', () => {
+  beforeEach(() => {
+    zb.on = true;
+  });
+  afterEach(() => {
+    zb.on = false;
+  });
+
+  const sepoliaBadge = (status: 'minted' | 'pending' = 'minted') => ({
+    status,
+    chain: 'sepolia' as const,
+    tokenId: 'sepolia:0x1',
+    txHash: status === 'minted' ? `0x${'ef'.repeat(32)}` : null,
+    owner: '0x00000000000000000000000000000000000000a1',
+    mintedAt: null,
+  });
+
+  it('shows the Sepolia chip, the reveal and Mint badge for a local record', async () => {
+    renderWithProviders(<AchievementsCard />, { handle: 'ada', api: { achievements: async () => data(sepoliaBadge()) } });
+    const chip = await screen.findByTestId('achievement-first_win-badge');
+    expect(chip).toHaveTextContent('Badge 🔒 on Sepolia');
+    expect(chip.getAttribute('href')).toMatch(/\/tx\/0x/);
+    expect(screen.getByTestId('achievement-first_win-reveal')).toHaveTextContent('Reveal the stat');
+    // first_match only has a local record: it can still go on chain.
+    expect(screen.getByTestId('achievement-first_match-mint')).toHaveTextContent('Mint badge');
+    expect(screen.getByTestId('s16-achievements')).toHaveTextContent('only you can reveal the number behind it');
+    expect(screen.getByTestId('s16-achievements')).not.toHaveTextContent(/NEAR/);
+  });
+
+  it('mints on Sepolia when the player asks', async () => {
+    let minted = false;
+    const { user, api } = renderWithProviders(<AchievementsCard />, {
+      handle: 'ada',
+      api: {
+        achievements: async () => data(minted ? sepoliaBadge() : null),
+        mintBadge: async () => {
+          minted = true;
+          return { badge: sepoliaBadge() };
+        },
+      },
+    });
+    await user.click(await screen.findByTestId('achievement-first_win-mint'));
+    expect(api.mintBadge).toHaveBeenCalledWith('first_win');
+    expect(await screen.findByText('First win badge minted')).toBeInTheDocument();
+    expect(await screen.findByTestId('achievement-first_win-badge')).toHaveTextContent('Badge 🔒 on Sepolia');
+  });
+
+  it('shows a pending mint', async () => {
+    renderWithProviders(<AchievementsCard />, { handle: 'ada', api: { achievements: async () => data(sepoliaBadge('pending')) } });
+    expect(await screen.findByTestId('achievement-first_win-badge')).toHaveTextContent('Minting on Sepolia…');
+    expect(screen.queryByTestId('achievement-first_win-mint')).not.toBeInTheDocument();
   });
 });
