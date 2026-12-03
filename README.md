@@ -52,6 +52,7 @@ Everything below runs on the live site, **[playskirm.xyz](https://playskirm.xyz)
 7. **Debrief.** **Stakes · Sepolia** links the settlement transaction, **Payout: 🔒 Reveal** decrypts only your own, predictors press **Claim 🔒**, and **Verify this round** checks the match against the chain.
 8. **Exchange.** Bid on a **Sealed auction 🔒** listing, or start one from a skill you hold.
 9. **[/fog](https://playskirm.xyz/fog).** Play a Fog Skirm game against a second wallet.
+10. **My rank.** On **Leaderboards**, **Join the ladder** from your wallet, then **Rating 🔒 · Reveal** user-decrypts your exact rating (nobody else, skirm included, can) and **Reveal my tier now** publishes a pending tier with its KMS proof.
 
 ## Zama contracts on Sepolia
 
@@ -69,6 +70,8 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `SeasonPrizes` | not deployed yet | n/a | Season prize pools in cSKIRM: encrypted contributions, the ladder's top N paid their split by confidential transfer |
 | `CosmeticDrops` | not deployed yet | | Earned cosmetic drops: rarity drawn with FHE randomness, sealed until the player opens it ([README](packages/fhevm/README.md#cosmeticdrops-earned-drops-rarity-sealed-until-you-open-it-not-deployed-yet)) |
 
+**PrivateLadder draw adjustment: in code, needs redeploy; the live contract ignores draws.** On the main branch a draw moves the higher-rated player's hidden rating a few points toward the lower one ([details](packages/fhevm/README.md#privateladder-draws)); the deployed contract counts a draw as a match and changes no rating until it is redeployed (which starts a fresh ladder).
+
 ## How fairness works
 
 - **Sealed loadouts.** Each player submits its crew to `SkirmMatch` as encrypted inputs under one input proof; only the contract and that player can use them. Nothing opens until both have locked, then `reveal` + `finalizeReveal` open both at once, checked against the KMS proof. The second player can never counter the first.
@@ -78,7 +81,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 
 ## Test evidence
 
-**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 149 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
+**Contract tests on the FHEVM mock.** `npm test -w @skirm/fhevm` runs 154 Hardhat tests on the in-process FHEVM mock: they encrypt real inputs, user-decrypt with ACL checks (a third party is refused), publicly decrypt with KMS proofs (a forged proof reverts) and print gas and HCU per call.
 
 | Test file | Tests |
 | --- | ---: |
@@ -89,7 +92,7 @@ All seven are deployed on Sepolia (chain 11155111) and source-verified on [Sourc
 | `SkillAuction.ts` | 17 |
 | `BenchmarkSeeds.ts` | 15 |
 | `MatchPredictions.ts` | 19 |
-| `PrivateLadder.ts` | 16 |
+| `PrivateLadder.ts` | 21 |
 | `CosmeticDrops.ts` | 14 |
 
 ## Play

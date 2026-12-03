@@ -59,6 +59,13 @@ export const VISIBILITY = {
     { value: 'Each prize', who: 'Only the winner who was paid it.', state: 'sealed' },
     { value: 'Who placed, and how many added to the pool', who: 'Everyone.', state: 'open' },
   ],
+  ladder: [
+    { value: 'Your exact rating', who: 'Only your wallet, for good. Not other players, not skirm, not the game server.', state: 'sealed' },
+    { value: 'Each rating change', who: 'Only your wallet: you see the new number, nobody sees the step.', state: 'sealed' },
+    { value: '"Close enough to pair?"', who: 'Only the game server, as one yes or no. Never the ratings behind it.', state: 'sealed' },
+    { value: 'Your tier (Bronze to Master)', who: 'Everyone, once a report changes it and the tier is revealed with a proof.', state: 'open' },
+    { value: 'Your match count and the results reported', who: 'Everyone.', state: 'open' },
+  ],
   benchmarks: [
     { value: 'The seed', who: 'Only the platform operator until the results are posted, or the reveal window passes. Then everyone.', state: 'open' },
     { value: 'The prompt hash, results hash and score', who: 'Everyone.', state: 'open' },
