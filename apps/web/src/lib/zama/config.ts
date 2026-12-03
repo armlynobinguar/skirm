@@ -24,6 +24,8 @@ export interface ZamaConfig {
     benchmarks?: HexAddress | null;
     /** MatchPredictions: confidential spectator predictions on live matches. */
     predictions?: HexAddress | null;
+    /** SeasonPrizes: confidential season prize pools in cSKIRM (null until it is deployed). */
+    prizes?: HexAddress | null;
     /** CosmeticDrops: earned cosmetic drops, rarity drawn on chain and sealed (not deployed yet). */
     drops?: HexAddress | null;
     /** SealedDraft: simultaneous encrypted draft bans (not deployed yet: null until it is, or the env override). */
@@ -52,6 +54,8 @@ export const zamaConfig: ZamaConfig = {
     auction: parseAddress(process.env.NEXT_PUBLIC_ZAMA_AUCTION_ADDRESS) ?? sepolia.contracts.SkillAuction,
     benchmarks: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BENCHMARK_ADDRESS) ?? sepolia.contracts.BenchmarkSeeds,
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
+    // Not deployed yet: null in the generated module (`?? null` also covers an older module without the key).
+    prizes: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PRIZES_ADDRESS) ?? sepolia.contracts.SeasonPrizes ?? null,
     drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
     draft: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS) ?? sepolia.contracts.SealedDraft ?? null,
   },
