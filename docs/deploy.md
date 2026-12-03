@@ -51,7 +51,7 @@ The layout follows System Architecture, everything in `us-central1`. One project
 | Postgres | Supabase project `dzbiuvcfwegxyavzemfe` (staging) | reached through the Supavisor session pooler over TLS ("Database (Supabase)" below); the old Cloud SQL instance is kept for rollback (Appendix) |
 | Redis | Memorystore for Redis `skirm-redis-<env>` | Basic, 1 GiB, `maxmemory-policy=noeviction` (BullMQ) |
 | Maps | Cloud Storage | bucket `<project>-<env>-maps` (for later; maps are bundled) |
-| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below), `<env>-zama-drip-key` (api only: the Sepolia test ETH drip's `ZAMA_DRIP_KEY`; see Zama Protocol below) |
+| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below), `<env>-zama-drip-key` (api only: the Sepolia test ETH drip's `ZAMA_DRIP_KEY`; see Zama Protocol below), `<env>-zama-badges-key` (api only: the achievement badges operator, `ZAMA_BADGES_OPERATOR_PRIVATE_KEY`; see Zama Protocol below) |
 | Skill vault key | Cloud KMS | key ring `skill-vault`, key `skill-prompt-kek-<env>` (`SKILL_KEK_KMS`) |
 | Images | Artifact Registry | repo `skirm`, tagged with the commit |
 | Runtime identity | service account `skirm-run-<env>` | reads only `<env>-*` secrets |
@@ -207,6 +207,20 @@ gh workflow run deploy.yml -f services=api
 Season prizes in cSKIRM need `SeasonPrizes`, which is not deployed yet: deploy it with `DEPLOY_CONTRACTS=SeasonPrizes npm run deploy:sepolia -w @skirm/fhevm` (optional `PRIZES_OPERATOR`, default `MATCH_OPERATOR`, and `SEASON_PRIZE_SPLITS`, default the season split) and commit `deployments/sepolia.json` and `generated/index.ts`. The worker then pays each locked season with the same `<env>-zama-operator-key` secret and the Leaderboards show the prize card; no new repository variable or secret is needed. Until then both stay off.
 
 Earned cosmetic drops (`CosmeticDrops`) are **not deployed yet**: deploy the contract with `DEPLOY_CONTRACTS=CosmeticDrops npm run deploy:sepolia -w @skirm/fhevm` (optionally `DROPS_OPERATOR`, default the match operator), commit `deployments/sepolia.json` and `generated/index.ts`, and push. No new repository variable or secret: the address ships in `packages/fhevm/generated`, realtime grants with the existing `<env>-zama-operator-key`, and until the contract is deployed the drop routes answer 404 and the "Drops 🔒" shelf says drops are not live yet.
+
+**Achievement badges (SkirmBadges, not deployed yet).** The api mints soulbound achievement badges
+with an encrypted stat once SkirmBadges is deployed and `generated/index.ts` carries its address.
+To turn them on: create a Sepolia account for the badges operator and fund it with a little test ETH
+(each mint is about 330k gas), deploy with `BADGES_OPERATOR=<that address> DEPLOY_CONTRACTS=SkirmBadges
+npm run deploy:sepolia -w @skirm/fhevm`, commit `deployments/sepolia.json` and `generated/index.ts`,
+and store its key as `<env>-zama-badges-key` (passed to the api only as
+`ZAMA_BADGES_OPERATOR_PRIVATE_KEY`). Without that secret the api signs with `ZAMA_OPERATOR_PRIVATE_KEY`,
+which then has to be the `BADGES_OPERATOR`, and can race realtime's sends for a nonce. No new GitHub
+variable is needed.
+
+```bash
+printf %s "$BADGES_OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-badges-key --data-file=-
+```
 
 After changing a variable or a secret, run the deploy workflow by hand with `services=all`: the default `services=auto` redeploys only the pieces whose files changed, so a new value would wait for the next commit that touches each service (the web image built for a commit is reused, so a new `SAMPLE_MATCH_ID` lands with the next commit deployed with `services=web` or `all`).
 
