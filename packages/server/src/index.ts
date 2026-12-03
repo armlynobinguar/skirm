@@ -19,3 +19,4 @@ export * from './zama/predictions';
 export * from './zama/private-ladder';
 export * from './zama/drip';
 export * from './zama/cosmetic-drops';
+export * from './zama/season-prizes';
