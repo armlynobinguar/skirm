@@ -6,13 +6,14 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SealedPolls; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SkirmBadges,SealedPolls; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
  * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, `CosmeticDrops` to add
  * the earned cosmetic drops, not deployed yet, `SeasonPrizes` to add the confidential season
- * prize pools, or `SealedPolls` to add sealed community votes, not
+ * prize pools, `SkirmBadges` to add the soulbound achievement
+ * badges, or `SealedPolls` to add sealed community votes, not
  * deployed yet), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
@@ -50,6 +51,11 @@
  * the deployer; the worker signs with that account's key as ZAMA_OPERATOR_PRIVATE_KEY) and
  * SEASON_PRIZE_SPLITS (comma list of basis points per place, best first, 1..10 places summing to at
  * most 10000; default the off-chain season split 3000,2000,1500,500,500,500,500,500,500,500).
+ * SkirmBadges (soulbound achievement badges with an encrypted stat; NOT DEPLOYED YET: deploy it with
+ * `DEPLOY_CONTRACTS=SkirmBadges`) takes BADGES_OPERATOR (the api's signer that mints badges; default
+ * MATCH_OPERATOR, else the deployer; the api holds its key as ZAMA_BADGES_OPERATOR_PRIVATE_KEY, else
+ * ZAMA_OPERATOR_PRIVATE_KEY). A separate badges operator keeps the api's mints from racing realtime's
+ * operator transactions for a nonce.
  * SealedPolls takes POLLS_OPERATOR (opens the weekly "Skill of the week" poll and keeps allowlists;
  * default MATCH_OPERATOR, else the deployer; the worker holds its key as ZAMA_OPERATOR_PRIVATE_KEY).
  */
@@ -150,6 +156,8 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
       if (!credits) throw new Error("SeasonPrizes needs cSKIRM: deploy ConfidentialSkirmCredits first or set CREDITS_ADDRESS");
       return [credits, envAddress("PRIZES_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address)), seasonSplits()];
     }
+    case "SkirmBadges":
+      return [envAddress("BADGES_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
     case "SealedPolls":
       return [envAddress("POLLS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
   }
