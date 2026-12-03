@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `SeasonPrizes` (not deployed yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
 | `CosmeticDrops` (**not deployed yet**) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
 | `AgentRentals` (**not deployed yet**) | One-match agent rentals paid in cSKIRM with sealed prices: the owner's per-match price and the renter's payment stay ciphertexts; the contract checks `amount >= price` under FHE, pays the owner, refunds the change (or everything when short), and only "the rental happened" goes public. See below. |
 
@@ -639,6 +640,66 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## SeasonPrizes: confidential season prizes (not deployed yet)
+
+With NEAR off the season leaderboards lost their prize pool. SeasonPrizes brings it back in cSKIRM,
+confidentially. The worker drives the payout (`apps/worker/src/season-prizes.ts`,
+`packages/server/src/zama/season-prizes.ts`); the web shows "Prize pool 🔒 cSKIRM", "Add to the
+pool" and a winner's "Your prize 🔒 · Reveal" on the Leaderboards (apps/web
+`src/features/zama/prizes`).
+
+**Flow.**
+
+1. *Fund* (anyone, any time before the payout): `fund(season, encAmount, proof)`, with `season` the
+   off-chain season number (`seasons.number`, from 1). The amount is pulled with
+   `confidentialTransferFrom` (the funder first makes this contract a cSKIRM operator); only what
+   arrived counts, so a short balance adds 0. The funder can decrypt its own running contribution.
+2. *Pay out* (operator, once per season): when the worker locks a season it posts the final top N,
+   best first, with `payout(season, winners)`; a place whose player has no linked wallet is
+   `address(0)`. Place i gets `floor(pot / 10000) × splits[i]`, with pot = the season's pool plus the
+   carry, by `confidentialTransfer`. The token grants the winner (and this contract) access to the
+   amount, so each winner can decrypt its own prize and nobody else can.
+3. *Carry*: unlinked or missing places, splits under 10000 and the `pot % 10000` dust (under 0.01
+   cSKIRM) stay in the contract as the carry and join the next season paid out.
+
+The split is a contract setting (`setSplits`, owner; default the off-chain
+`DEFAULTS.season.splitBps`: 30/20/15/5×7 %), not a payout argument: the operator decides who placed
+where (from the public standings), never what a place is worth.
+
+**Guards.** `AlreadyPaid` (a season pays once, and takes no contributions after), `DuplicateWinner`
+(one address cannot hold two places), `TooManyWinners` (more places than the split), `NotOperator`,
+`InvalidSeason` (season 0).
+
+**Why the pool total is never made public.** The splits are public, so a public pot would give away
+every prize (`prize_i = pot × split_i`), which defeats paying them confidentially. A total revealed
+during the season would also let anyone diff two reveals around a contribution and learn its amount.
+The public sees how many contributions a season took and who placed (the standings are on the
+leaderboard anyway). One limit is inherent to a public split: a winner knows its own prize, so it
+can work out the pot. Amounts stay hidden from everyone who did not place.
+
+**Arithmetic.** FHE division only takes a plaintext divisor and `pot × bps` can pass 64 bits, so the
+pot is divided once into one basis point (`unit = pot / 10000`) and each share is the scalar
+multiple `unit × splits[i]`, which never exceeds `pot × splits[i] / 10000`. The carry is
+`pot − unit × paidBps`, with `paidBps` the plaintext sum of the paid places. That keeps a ten-place
+payout to one division, eleven scalar multiplies and ten transfers.
+
+| Value | Who can decrypt it |
+| --- | --- |
+| A contribution total | That funder only |
+| The season pool, the carry | Nobody but this contract |
+| A prize | That winner only |
+| Contribution count, who funded, who placed | Everyone (transaction senders and the public standings) |
+
+**Gas and HCU** (FHEVM mock; `npx hardhat test test/SeasonPrizes.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `fund` | 506,794 | 586,064 | 369,000 |
+| `payout` (10 places) | 3,636,261 | 10,914,640 | 3,564,000 |
+
+A ten-place payout stays under the per-transaction limits (20M global HCU, 5M depth); `MAX_PLACES`
+is 10 for that reason.
+
 ## CosmeticDrops: earned drops, rarity sealed until you open it (not deployed yet)
 
 **Goal.** Reward play with a cosmetic whose rarity nobody can pick or know in advance, skirm
@@ -731,11 +792,19 @@ grants with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`). Realtime grants 
 `ZAMA_ENABLED=1` and the key set; the api reads claimed drops with `ZAMA_ENABLED=1`.
 `ZAMA_DROPS_ADDRESS` / `NEXT_PUBLIC_ZAMA_DROPS_ADDRESS` override the address.
 
+SeasonPrizes (not deployed yet) has the constructor `(credits, operator, splits)`: the same
+`CREDITS_ADDRESS`, `PRIZES_OPERATOR` (default `MATCH_OPERATOR`, else the deployer; the worker signs
+with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`) and `SEASON_PRIZE_SPLITS` (basis points per
+place, best first, 1..10 places summing to at most 10000; default
+`3000,2000,1500,500,500,500,500,500,500,500`). Add it with `DEPLOY_CONTRACTS=SeasonPrizes`. Until it
+is deployed `generated/index.ts` lists it as `null` and the worker and web leave season prizes off.
+The worker pays out with `ZAMA_ENABLED=1` and the key set; `ZAMA_PRIZES_ADDRESS` /
+`NEXT_PUBLIC_ZAMA_PRIZES_ADDRESS` override the address.
+
 AgentRentals is **not deployed yet**: add it with `DEPLOY_CONTRACTS=AgentRentals`. Its constructor
 is `(credits, treasury, feeBps)`: the same `CREDITS_ADDRESS` and `TREASURY`, and `RENTAL_FEE_BPS` (fee
 on the sealed price, at most 1000; default 0). The api reads it with `ZAMA_ENABLED=1`
-(`/zama/rentals`); `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS` override the address.
-To verify:
+(`/zama/rentals`); `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS` override the address. To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -747,6 +816,8 @@ npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matc
 npx hardhat verify --network sepolia <dropsAddress> <operator>
 npx hardhat verify --network sepolia <rentalsAddress> <creditsAddress> <treasury> <feeBps>
 ```
+
+(`scripts/verify-sources.ts` publishes every recorded contract, SeasonPrizes included, on Sourcify.)
 
 ## Address + ABI export
 

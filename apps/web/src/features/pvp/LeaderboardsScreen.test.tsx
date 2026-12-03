@@ -1,10 +1,15 @@
 import { screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api/errors';
 import { config } from '@/lib/config';
 import { renderWithProviders } from '@/test/render';
 import { ME_ID, currentSeasonFixture, meFixture, playerLadderRowFixture, seasonFixture, standingFixture } from '@/test/fixtures';
 import { LeaderboardsScreen } from './LeaderboardsScreen';
+
+// The Zama season prize card is code-split behind its flag; here a marker shows where it mounts.
+vi.mock('@/features/zama/prizes/ZamaPrizeSlots', () => ({
+  ZamaSeasonPrizesSlot: ({ season }: { season: number }) => <div data-testid="zama-prizes-slot">season {season}</div>,
+}));
 
 // Prizes, earn-back and the pool are NEAR features: these run with it on (off by default).
 beforeEach(() => {
@@ -44,6 +49,8 @@ describe('S14 Leaderboards', () => {
     expect(await screen.findByTestId('s14-season-row-1')).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: 'Projected prize' })).not.toBeInTheDocument();
     expect(document.body).not.toHaveTextContent(/NEAR/);
+    // The cSKIRM prize card (Zama) takes the NEAR pool's place, for the current season.
+    expect(screen.getByTestId('zama-prizes-slot')).toHaveTextContent('season 3');
   });
 
   it('with NEAR off the empty season points to the private ladder, not NEAR', async () => {
@@ -66,6 +73,8 @@ describe('S14 Leaderboards', () => {
     expect(first).toHaveTextContent('1nova1305–1–01,6123.75 NEAR');
     expect(screen.getByTestId('s14-season-row-2')).toHaveTextContent('2.50 NEAR');
     expect(api.seasonStandings).toHaveBeenCalledWith('ssn_01J00000000000000000000003', { limit: 100 });
+    // NEAR on: its own pool, no cSKIRM prize card.
+    expect(screen.queryByTestId('zama-prizes-slot')).not.toBeInTheDocument();
     expect(screen.queryByRole('tab', { name: /Race ladder|Per map/ })).not.toBeInTheDocument();
   });
 
