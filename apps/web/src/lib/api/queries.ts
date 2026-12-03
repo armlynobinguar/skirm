@@ -289,6 +289,8 @@ export function useAchievements() {
     queryFn: () => api.achievements(),
     enabled: status === 'signedIn',
     staleTime: 30_000,
+    // A badge being minted on chain (Zama mints right after an unlock) lands in a few seconds.
+    refetchInterval: (q) => (q.state.data?.achievements.some((a) => a.badge?.status === 'pending') ? 5_000 : false),
   });
 }
 

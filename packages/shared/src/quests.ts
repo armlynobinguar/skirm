@@ -231,6 +231,11 @@ export interface AchievementDef {
   detail: string;
   target: number;
   value: (s: AchievementStats) => number;
+  /**
+   * The number behind the badge, sealed into its encrypted stat on chain (packages/fhevm
+   * SkirmBadges). Default `value`; set when `value` is only a yes/no (the fastest goal's seconds).
+   */
+  stat?: (s: AchievementStats) => number;
   /** A premium cosmetic (@skirm/shared COSMETICS id) granted when it unlocks. */
   cosmetic?: string;
 }
@@ -247,6 +252,7 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
     detail: 'Deliver the goal before 2:00',
     target: 1,
     value: (s) => one(s.fastestGoalTicks !== null && s.fastestGoalTicks * TICK_SECONDS <= 120),
+    stat: (s) => (s.fastestGoalTicks === null ? 0 : s.fastestGoalTicks * TICK_SECONDS),
   },
   { id: 'silent_5', title: 'Silent running', detail: 'Win 5 matches with every agent on Quiet', target: 5, value: (s) => s.quietWins },
   { id: 'wins_25', title: 'Veteran', detail: 'Win 25 matches', target: 25, value: (s) => s.wins, cosmetic: 'outfit_obsidian' },
@@ -256,6 +262,11 @@ export const ACHIEVEMENTS: readonly AchievementDef[] = Object.freeze([
 
 export function achievementById(id: string): AchievementDef | undefined {
   return ACHIEVEMENTS.find((a) => a.id === id);
+}
+
+/** The stat a badge seals: `stat` when the achievement has one, else its progress value. */
+export function achievementStat(def: AchievementDef, s: AchievementStats): number {
+  return (def.stat ?? def.value)(s);
 }
 
 /** All-time stats from every ended match, the streak and the quests claimed. */

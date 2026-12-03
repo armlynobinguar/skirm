@@ -12,7 +12,9 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `FogSkirm` | Fog Skirm, a short two-player mode played fully on chain: scouts, traps, moves and a hidden seed vial stay ciphertexts; each round is resolved under FHE and only aggregate outcomes go public. See below. |
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
+| `SkirmBadges` | **Not deployed yet.** Soulbound achievement badges (ERC-721 that never moves, ERC-5192 `locked`): "player X earned badge Y" is public, the stat behind it (exact wins, streak, fastest goal) is an encrypted `euint32` only the holder can decrypt and may share with one other address. Minted by the operator (the api) once per player and badge. See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
+| `SeasonPrizes` (not deployed yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
 | `CosmeticDrops` (**not deployed yet**) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
 
 ## Setup
@@ -579,6 +581,66 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
+## SeasonPrizes: confidential season prizes (not deployed yet)
+
+With NEAR off the season leaderboards lost their prize pool. SeasonPrizes brings it back in cSKIRM,
+confidentially. The worker drives the payout (`apps/worker/src/season-prizes.ts`,
+`packages/server/src/zama/season-prizes.ts`); the web shows "Prize pool 🔒 cSKIRM", "Add to the
+pool" and a winner's "Your prize 🔒 · Reveal" on the Leaderboards (apps/web
+`src/features/zama/prizes`).
+
+**Flow.**
+
+1. *Fund* (anyone, any time before the payout): `fund(season, encAmount, proof)`, with `season` the
+   off-chain season number (`seasons.number`, from 1). The amount is pulled with
+   `confidentialTransferFrom` (the funder first makes this contract a cSKIRM operator); only what
+   arrived counts, so a short balance adds 0. The funder can decrypt its own running contribution.
+2. *Pay out* (operator, once per season): when the worker locks a season it posts the final top N,
+   best first, with `payout(season, winners)`; a place whose player has no linked wallet is
+   `address(0)`. Place i gets `floor(pot / 10000) × splits[i]`, with pot = the season's pool plus the
+   carry, by `confidentialTransfer`. The token grants the winner (and this contract) access to the
+   amount, so each winner can decrypt its own prize and nobody else can.
+3. *Carry*: unlinked or missing places, splits under 10000 and the `pot % 10000` dust (under 0.01
+   cSKIRM) stay in the contract as the carry and join the next season paid out.
+
+The split is a contract setting (`setSplits`, owner; default the off-chain
+`DEFAULTS.season.splitBps`: 30/20/15/5×7 %), not a payout argument: the operator decides who placed
+where (from the public standings), never what a place is worth.
+
+**Guards.** `AlreadyPaid` (a season pays once, and takes no contributions after), `DuplicateWinner`
+(one address cannot hold two places), `TooManyWinners` (more places than the split), `NotOperator`,
+`InvalidSeason` (season 0).
+
+**Why the pool total is never made public.** The splits are public, so a public pot would give away
+every prize (`prize_i = pot × split_i`), which defeats paying them confidentially. A total revealed
+during the season would also let anyone diff two reveals around a contribution and learn its amount.
+The public sees how many contributions a season took and who placed (the standings are on the
+leaderboard anyway). One limit is inherent to a public split: a winner knows its own prize, so it
+can work out the pot. Amounts stay hidden from everyone who did not place.
+
+**Arithmetic.** FHE division only takes a plaintext divisor and `pot × bps` can pass 64 bits, so the
+pot is divided once into one basis point (`unit = pot / 10000`) and each share is the scalar
+multiple `unit × splits[i]`, which never exceeds `pot × splits[i] / 10000`. The carry is
+`pot − unit × paidBps`, with `paidBps` the plaintext sum of the paid places. That keeps a ten-place
+payout to one division, eleven scalar multiplies and ten transfers.
+
+| Value | Who can decrypt it |
+| --- | --- |
+| A contribution total | That funder only |
+| The season pool, the carry | Nobody but this contract |
+| A prize | That winner only |
+| Contribution count, who funded, who placed | Everyone (transaction senders and the public standings) |
+
+**Gas and HCU** (FHEVM mock; `npx hardhat test test/SeasonPrizes.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `fund` | 506,794 | 586,064 | 369,000 |
+| `payout` (10 places) | 3,636,261 | 10,914,640 | 3,564,000 |
+
+A ten-place payout stays under the per-transaction limits (20M global HCU, 5M depth); `MAX_PLACES`
+is 10 for that reason.
+
 ## Selective disclosure: show one value to one address
 
 A player can show one confidential value to one chosen address without making it public: their
@@ -652,6 +714,70 @@ read it. A player cannot re-roll (one draw per drop id) and cannot claim someone
 the milestone win; wins before the link earn nothing on chain. That a drop exists and when it was
 granted is public (the transaction), just not what is in it.
 
+## SkirmBadges: soulbound achievement badges with an encrypted stat
+
+**Not deployed yet**: the address in `generated/index.ts` is `null` until someone runs
+`DEPLOY_CONTRACTS=SkirmBadges npm run deploy:sepolia -w @skirm/fhevm`; until then the api and the
+web keep the old behaviour.
+
+skirm's achievements (`ACHIEVEMENTS` in `packages/shared/src/quests.ts`: first win, 25 wins, a
+7-day streak, a goal before 2:00, ...) used to be minted as soulbound tokens on a NEAR contract. On
+Zama a badge proves the threshold in public and keeps the number behind it private: everyone can see
+that an address earned "Veteran", nobody but the holder can see whether that took 25 wins or 400.
+
+| What | Who sees it |
+| --- | --- |
+| "Address X holds badge Y" (`hasBadge`, `badgeOf`, `BadgeMinted`, the ERC-721 token) | Everyone |
+| The stat (`statHandle`, an `euint32`) | The holder, plus the one viewer it granted |
+| The viewer a holder granted (`badgeOf().viewer`, `StatAccessGranted`) | Everyone |
+
+| Call | Who | What |
+| --- | --- | --- |
+| `mint(player, badgeId, stat, proof)` | the `operator` (the api) | Once per (player, badge): `AlreadyMinted` after that, `NotOperator` for anyone else. `stat` is an `externalEuint32` the server encrypted for this contract and its own address; ACL: the contract and the player. Emits `BadgeMinted` and ERC-5192 `Locked`. |
+| `grantStatAccess(badgeId, viewer)` | the holder | `FHE.allow` for one more address. Once per badge (`ViewerAlreadyGranted`): FHEVM ACL grants cannot be withdrawn, so a second viewer would be a second permanent leak. |
+| `revoke(player, badgeId)` | the owner | Burns a badge minted by mistake; the operator may then mint it again. |
+| `transferFrom`, `safeTransferFrom`, `approve`, `setApprovalForAll` | anyone | Revert with `Soulbound`. |
+
+`badgeId = keccak256("skirm-badge:<achievementId>")` (`badgeIdPreimage` in
+`packages/shared/src/zama-badges.ts`). The stat is the achievement's progress value at mint time (the
+exact win count, streak length, quests claimed), except "Two-minute drill", whose progress is a yes/no:
+its stat is the fastest goal in seconds (`achievementStat`).
+
+**Why the server encrypts the stat.** The game server computes the stat from the player's match
+history and is the only party that should set it. The relayer SDK's node build makes the encrypted
+input in the api, bound to (SkirmBadges, the operator address), which is the `msg.sender` that
+`FHE.fromExternal` checks. Encrypting in the browser and relaying it would let a player seal any
+number they like. The plaintext never reaches the chain: calldata carries the ciphertext and its
+input proof. The operator knows the stat (it computed it) but is not on the ACL, so it cannot decrypt
+it on chain afterwards (tested).
+
+**Why a revoke.** A soulbound badge cannot be moved or fixed by its holder, so a badge minted to the
+wrong address (an EVM link changed between unlock and mint) or for a cheating account would otherwise
+be permanent. The revoke sits with the owner (a cold key), not the operator (a hot server key): a
+leaked operator key can mint junk but cannot erase real badges. The old stat handle keeps its ACL
+(FHEVM grants are permanent) but nothing on chain points to it any more.
+
+**Off chain.** With `ZAMA_ENABLED=1`, SkirmBadges deployed (or `ZAMA_BADGES_ADDRESS`) and an operator
+key (`ZAMA_BADGES_OPERATOR_PRIVATE_KEY`, else `ZAMA_OPERATOR_PRIVATE_KEY`), the api
+(`packages/server/src/zama/badges.ts`, `apps/api/src/controllers/quests.controller.ts`) mints a badge
+to the player's linked EVM address on its own when the achievement unlocks, or when the player presses
+Mint badge (`POST /achievements/:id/badge`; 422 `evm_link_required` without an address). Sends go
+through the operator queue. A mint whose answer was lost but that landed on chain counts as minted
+(`hasBadge`), and a pending mint older than 10 minutes can be taken over. The achievements card
+(`apps/web/src/features/zama/badges`) shows "Badge 🔒 on Sepolia" with an explorer link and "Reveal
+the stat", a user decryption by the holder's wallet.
+
+**Gas and HCU** (FHEVM mock, `npx hardhat test test/SkirmBadges.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `mint` | 331,683 | 0 | 0 |
+| `grantStatAccess` | 70,828 | 0 | 0 |
+
+**Known limits.** Which badges an address holds is public by design, and so is the minimum the stat
+must be (the achievement's target). Badges go to the address linked at mint time; a player who links a
+new address keeps the old badges there. Granting a viewer cannot be undone.
+
 ## Deploy to Sepolia
 
 ```bash
@@ -663,7 +789,8 @@ This deploys `ConfidentialSkirmCredits`, `SkirmMatch`, `FogSkirm`, `SkillAuction
 an already deployed token, `DEPLOY_CONTRACTS=FogSkirm` to add Fog Skirm, which takes no constructor
 arguments, `DEPLOY_CONTRACTS=SkillAuction` to add the sealed skill auctions, or
 `DEPLOY_CONTRACTS=BenchmarkSeeds` to add the on-chain benchmark seeds, or
-`DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions), records them in
+`DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions, or `DEPLOY_CONTRACTS=SkirmBadges`
+to add the achievement badges, not deployed yet), records them in
 `deployments/sepolia.json` (address, tx, block, constructor args; merged with what is already
 there) and regenerates `generated/index.ts`. Commit both files so the web and realtime pick up the
 addresses.
@@ -699,7 +826,25 @@ CosmeticDrops is **not deployed yet**. Deploy it with `DEPLOY_CONTRACTS=Cosmetic
 constructor is `(operator)`: `DROPS_OPERATOR` (default `MATCH_OPERATOR`, else the deployer; realtime
 grants with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`). Realtime grants drops with
 `ZAMA_ENABLED=1` and the key set; the api reads claimed drops with `ZAMA_ENABLED=1`.
-`ZAMA_DROPS_ADDRESS` / `NEXT_PUBLIC_ZAMA_DROPS_ADDRESS` override the address. To verify:
+`ZAMA_DROPS_ADDRESS` / `NEXT_PUBLIC_ZAMA_DROPS_ADDRESS` override the address.
+
+SeasonPrizes (not deployed yet) has the constructor `(credits, operator, splits)`: the same
+`CREDITS_ADDRESS`, `PRIZES_OPERATOR` (default `MATCH_OPERATOR`, else the deployer; the worker signs
+with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`) and `SEASON_PRIZE_SPLITS` (basis points per
+place, best first, 1..10 places summing to at most 10000; default
+`3000,2000,1500,500,500,500,500,500,500,500`). Add it with `DEPLOY_CONTRACTS=SeasonPrizes`. Until it
+is deployed `generated/index.ts` lists it as `null` and the worker and web leave season prizes off.
+The worker pays out with `ZAMA_ENABLED=1` and the key set; `ZAMA_PRIZES_ADDRESS` /
+`NEXT_PUBLIC_ZAMA_PRIZES_ADDRESS` override the address.
+
+SkirmBadges' constructor is `(operator)`: `BADGES_OPERATOR` (default `MATCH_OPERATOR`, else the
+deployer). The api mints with that account's key as `ZAMA_BADGES_OPERATOR_PRIVATE_KEY` (else
+`ZAMA_OPERATOR_PRIVATE_KEY`). A separate badges account is recommended: the api is its own process,
+and the operator queue only orders sends within one process, so sharing realtime's key can make two
+transactions race for a nonce. `ZAMA_BADGES_ADDRESS` / `NEXT_PUBLIC_ZAMA_BADGES_ADDRESS` override the
+address. **Not deployed yet.**
+
+To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -709,7 +854,10 @@ npx hardhat verify --network sepolia <auctionAddress> <creditsAddress> <treasury
 npx hardhat verify --network sepolia <benchmarkSeedsAddress> <operator> <revealWindow>
 npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matchAddress> <operator> <treasury> <feeBps>
 npx hardhat verify --network sepolia <dropsAddress> <operator>
+npx hardhat verify --network sepolia <badgesAddress> <operator>
 ```
+
+(`scripts/verify-sources.ts` publishes every recorded contract, SeasonPrizes included, on Sourcify.)
 
 ## Address + ABI export
 

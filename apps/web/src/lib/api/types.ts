@@ -957,6 +957,8 @@ export interface QuestClaimResponse {
 
 export interface AchievementBadge {
   status: 'pending' | 'minted' | 'local' | 'failed';
+  /** Where it lives: SkirmBadges on Sepolia (Zama), the legacy NEAR contract, or a local record. */
+  chain?: 'sepolia' | 'near' | 'local';
   tokenId: string | null;
   txHash: string | null;
   owner: string | null;
