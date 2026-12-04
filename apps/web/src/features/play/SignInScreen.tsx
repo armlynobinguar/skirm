@@ -34,6 +34,7 @@ import { useSession } from '@/lib/auth/session';
 import { DAILY_FREE_ALLOWANCE } from '@/lib/constants';
 import { routes } from '@/lib/routes';
 import { zamaConfig } from '@/lib/zama/config';
+import { JudgeModeButton } from '@/features/zama/tour/JudgeModeButton';
 import { ArenaCanvas } from '@/features/arena/ArenaCanvas';
 import { ZamaOnboardingSlot } from '@/features/zama/onboarding/ZamaOnboardingSlot';
 import { Showreel } from './Showreel';
@@ -339,7 +340,7 @@ export function SignInScreen() {
         <Showreel cta={<div className="s01-reel-cta">{practiceButton('s01-reel-play', 'Play one yourself, free')}</div>} />
 
         {zamaConfig.enabled ? (
-          <section className="app-card s01-zama" aria-labelledby="s01-zama-title" data-testid="s01-zama">
+          <section className="app-card s01-zama" aria-labelledby="s01-zama-title" data-testid="s01-zama" data-tour="zama-strip">
             <div className="s01-zama-head">
               <span className="s01-eyebrow">
                 <Icon name="lock" /> Sealed on Zama
@@ -366,6 +367,7 @@ export function SignInScreen() {
               <Link href={routes.fog()} className="app-link-strong" data-testid="s01-zama-fog">
                 Try Fog Skirm
               </Link>
+              <JudgeModeButton data-testid="s01-zama-tour" />
             </div>
             <ZamaOnboardingSlot />
           </section>
