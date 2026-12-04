@@ -952,7 +952,7 @@ or `generated/index.ts`, so every app still sees them as `null`:
 
 To turn one on, add its entry to `deployments/sepolia.json`, run `npm run export -w @skirm/fhevm` to
 regenerate `generated/index.ts`, commit both and redeploy (or set the `ZAMA_*_ADDRESS` /
-`NEXT_PUBLIC_ZAMA_*_ADDRESS` override). All four are source-verified on Sourcify (full match, creation and runtime);
+`NEXT_PUBLIC_ZAMA_*_ADDRESS` override). All four are source-verified on Sourcify (full match, creation and runtime) and on Etherscan;
 `scripts/verify-sources.ts` reports them as already verified once they are recorded.
 
 ## Address + ABI export
