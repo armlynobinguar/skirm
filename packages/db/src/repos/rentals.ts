@@ -4,6 +4,9 @@
 // the whole grant: the agent plays with its owner's skills and its owner keeps it.
 // While NEAR_RENTALS_ONCHAIN is off a rental is paid in credits instead (payWithCredits): the
 // renter's paid credits, the owner's share credited, in one transaction.
+// A sealed offer (Zama, packages/fhevm AgentRentals.sol) lives on chain: its price is a ciphertext
+// the server never sees, so the row keeps the contract and offer id and a price of 0, and a pass is
+// recorded from a verified `Rented` event (setSealedOffer, record).
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { V2Role, V2TalkTier } from '../types';
 import type { Executor } from '../client';
@@ -30,7 +33,20 @@ export interface RentalOfferView {
   ownerHandle: string;
   /** Where `market.rent` pays the owner; null while the owner has no NEAR account linked. */
   ownerNearAccountId: string | null;
+  /** 0 for a sealed offer (its price is on chain, encrypted). */
   priceYocto: string;
+  /** A sealed offer's AgentRentals offer id (decimal); null for NEAR and credit offers. */
+  chainOfferId: string | null;
+}
+
+/** A sealed offer an owner posted on AgentRentals and registers with the api. */
+export interface SealedOfferInput {
+  ownerId: string;
+  agentId: string;
+  /** The AgentRentals address (stored lower-case). */
+  contractAddress: string;
+  /** The on-chain offer id (decimal). */
+  chainOfferId: string;
 }
 
 export interface RecordRentalInput {
@@ -83,6 +99,43 @@ export class RentalsRepo {
     return row!;
   }
 
+  /**
+   * Registers a sealed offer posted on chain as the agent's active offer (replacing any other).
+   * Registering the same chain offer again returns it unchanged; another owner's or agent's use of
+   * it is refused (`duplicate_offer`).
+   */
+  async setSealedOffer(input: SealedOfferInput): Promise<RentalOfferRow> {
+    const contractAddress = input.contractAddress.toLowerCase();
+    const [agent] = await this.db.select({ ownerId: agents.ownerId }).from(agents).where(eq(agents.id, input.agentId));
+    if (!agent || agent.ownerId !== input.ownerId) throw new RepoError('not_found', 'agent not found');
+    const known = await this.offerByChain(contractAddress, input.chainOfferId);
+    if (known) {
+      if (known.ownerId !== input.ownerId || known.agentId !== input.agentId)
+        throw new RepoError('duplicate_offer', 'this on-chain offer is registered for another agent');
+      return known;
+    }
+    return tx(this.db, async (t) => {
+      await t
+        .update(rentalOffers)
+        .set({ active: false, updatedAt: new Date() })
+        .where(and(eq(rentalOffers.agentId, input.agentId), eq(rentalOffers.active, true)));
+      const [row] = await t
+        .insert(rentalOffers)
+        .values({ id: newId('rof'), agentId: input.agentId, ownerId: input.ownerId, priceYocto: '0', contractAddress, chainOfferId: input.chainOfferId })
+        .returning();
+      return row!;
+    });
+  }
+
+  /** The offer registered for an AgentRentals offer id, active or not. */
+  async offerByChain(contractAddress: string, chainOfferId: string): Promise<RentalOfferRow | undefined> {
+    const [row] = await this.db
+      .select()
+      .from(rentalOffers)
+      .where(and(eq(rentalOffers.contractAddress, contractAddress.toLowerCase()), eq(rentalOffers.chainOfferId, chainOfferId)));
+    return row;
+  }
+
   async offerFor(agentId: string): Promise<RentalOfferRow | undefined> {
     const [row] = await this.db
       .select()
@@ -107,8 +160,12 @@ export class RentalsRepo {
     return row;
   }
 
-  /** Active offers, cheapest first, optionally leaving one account's own out. */
-  async offers(opts: { excludeOwner?: string; limit?: number } = {}): Promise<RentalOfferView[]> {
+  /**
+   * Active offers, cheapest first, optionally leaving one account's own out. `sealedOn` lists only
+   * the sealed offers of that AgentRentals contract (newest first: their prices are unknown); without
+   * it, only priced (NEAR and credit) offers.
+   */
+  async offers(opts: { excludeOwner?: string; limit?: number; sealedOn?: string } = {}): Promise<RentalOfferView[]> {
     const rows = await this.db
       .select({
         offerId: rentalOffers.id,
@@ -122,6 +179,7 @@ export class RentalsRepo {
         ownerHandle: accounts.handle,
         ownerNearAccountId: accounts.nearAccountId,
         priceYocto: rentalOffers.priceYocto,
+        chainOfferId: rentalOffers.chainOfferId,
       })
       .from(rentalOffers)
       .innerJoin(agents, eq(agents.id, rentalOffers.agentId))
@@ -130,9 +188,10 @@ export class RentalsRepo {
         and(
           eq(rentalOffers.active, true),
           opts.excludeOwner ? sql`${rentalOffers.ownerId} <> ${opts.excludeOwner}` : undefined,
+          opts.sealedOn ? eq(rentalOffers.contractAddress, opts.sealedOn.toLowerCase()) : isNull(rentalOffers.chainOfferId),
         ),
       )
-      .orderBy(asc(rentalOffers.priceYocto), asc(rentalOffers.createdAt))
+      .orderBy(...(opts.sealedOn ? [desc(rentalOffers.createdAt)] : [asc(rentalOffers.priceYocto), asc(rentalOffers.createdAt)]))
       .limit(opts.limit ?? 100);
     return rows.map((r) => ({ ...r, priceYocto: String(r.priceYocto) }));
   }

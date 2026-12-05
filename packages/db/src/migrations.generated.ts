@@ -492,8 +492,21 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
     ]
   },
   {
-    "tag": "0030_sealed_tournaments",
-    "folderMillis": 1796110075980,
+    "tag": "0031_zama_rentals",
+    "folderMillis": 1796198127928,
+    "bps": true,
+    "hash": "fc35418ebc667b11d35a8b6544c66874e0a5841083530cbb7d24d4c5459cc0d6",
+    "sql": [
+      "ALTER TABLE \"rental_offers\" DROP CONSTRAINT \"rental_offers_price_ck\";",
+      "\nALTER TABLE \"rental_offers\" ADD COLUMN \"contract_address\" text;",
+      "\nALTER TABLE \"rental_offers\" ADD COLUMN \"chain_offer_id\" text;",
+      "\nCREATE UNIQUE INDEX \"rental_offers_chain_uq\" ON \"rental_offers\" USING btree (\"contract_address\",\"chain_offer_id\") WHERE \"rental_offers\".\"chain_offer_id\" is not null;",
+      "\nALTER TABLE \"rental_offers\" ADD CONSTRAINT \"rental_offers_price_ck\" CHECK (\"rental_offers\".\"price_yocto\" > 0 or \"rental_offers\".\"chain_offer_id\" is not null);"
+    ]
+  },
+  {
+    "tag": "0032_sealed_tournaments",
+    "folderMillis": 1796284527928,
     "bps": true,
     "hash": "9198a963ac965625b1dbc25be3536494eea1665749c045ee40be132a4acdca57",
     "sql": [

@@ -28,6 +28,8 @@ import { rentTx } from '@/lib/wallet/contracts';
 import { useNearSigner } from '@/lib/wallet/hooks';
 import { WalletError } from '@/lib/wallet/types';
 import styles from './play.module.css';
+import { RentShelfSealed } from '@/features/zama/rentals/RentShelfSealed';
+import { sealedRentalsOn } from '@/features/zama/rentals/rentals';
 
 const ROLES: readonly string[] = AGENT_ROLES;
 const TIERS: Agent['tier'][] = ['quiet', 'standard', 'open'];
@@ -117,8 +119,6 @@ function RentShelfNear({
     pending.current = p;
     savePending(p);
   };
-  const counts = new Map<string, number>();
-  for (const p of passes) counts.set(p.agentId, (counts.get(p.agentId) ?? 0) + 1);
 
   const rent = useMutation({
     mutationFn: async (o: RentalOffer) => {
@@ -168,33 +168,7 @@ function RentShelfNear({
   const list = offers.data ?? [];
   return (
     <section className={styles.rentShelf} aria-label="Rented agents" data-testid="s04-rent">
-      {passes.length ? (
-        <>
-          <span className="sk-kick">Rented · one match each</span>
-          <div className={c.roster} role="group" aria-label="Rented agents">
-            {passesByAgent(passes).map((p) => {
-              const a = rentedAgent(p);
-              const n = counts.get(p.agentId) ?? 1;
-              return (
-                <button
-                  key={p.agentId}
-                  type="button"
-                  className={c.rpick}
-                  aria-pressed={picked.includes(p.agentId)}
-                  disabled={disabled}
-                  onClick={() => onToggle(p.agentId)}
-                  title={`Rented from ${p.agent?.ownerHandle ?? 'another player'}${n > 1 ? ` · ${n} matches left` : ''}`}
-                  data-testid={`s04-rented-${p.agentId}`}
-                >
-                  <AgentPortrait body={agentColour(a)} head={agentBone(a)} label={a.name} role={a.role} className={c.face} />
-                  <span>{a.name}</span>
-                  <small>{n > 1 ? `${n} left` : a.role}</small>
-                </button>
-              );
-            })}
-          </div>
-        </>
-      ) : null}
+      <RentedPasses passes={passes} picked={picked} onToggle={onToggle} {...(disabled !== undefined ? { disabled } : {})} />
       {offers.isError ? (
         <p className="sk-muted" role="alert" data-testid="s04-rent-error">
           Could not load agents to rent.{' '}
@@ -233,7 +207,59 @@ function RentShelfNear({
   );
 }
 
-/** Rentals are paid in NEAR: nothing renders (and no api call) while config.near.enabled is off. */
+/** "Rented · one match each": the caller's unused passes, picked like its own agents (both modes). */
+export function RentedPasses({
+  passes,
+  picked,
+  onToggle,
+  disabled,
+}: {
+  passes: readonly RentalPass[];
+  picked: readonly string[];
+  onToggle: (id: string) => void;
+  disabled?: boolean;
+}) {
+  if (!passes.length) return null;
+  const counts = new Map<string, number>();
+  for (const p of passes) counts.set(p.agentId, (counts.get(p.agentId) ?? 0) + 1);
+  return (
+    <>
+      <span className="sk-kick">Rented · one match each</span>
+      <div className={c.roster} role="group" aria-label="Rented agents">
+        {passesByAgent(passes).map((p) => {
+          const a = rentedAgent(p);
+          const n = counts.get(p.agentId) ?? 1;
+          return (
+            <button
+              key={p.agentId}
+              type="button"
+              className={c.rpick}
+              aria-pressed={picked.includes(p.agentId)}
+              disabled={disabled}
+              onClick={() => onToggle(p.agentId)}
+              title={`Rented from ${p.agent?.ownerHandle ?? 'another player'}${n > 1 ? ` · ${n} matches left` : ''}`}
+              data-testid={`s04-rented-${p.agentId}`}
+            >
+              <AgentPortrait body={agentColour(a)} head={agentBone(a)} label={a.name} role={a.role} className={c.face} />
+              <span>{a.name}</span>
+              <small>{n > 1 ? `${n} left` : a.role}</small>
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Paid in NEAR while config.near.enabled is on; with NEAR off and Zama on (AgentRentals deployed),
+ * in cSKIRM at sealed prices (RentShelfSealed). Neither: nothing renders, and no api call.
+ */
 export function RentShelf(props: Parameters<typeof RentShelfNear>[0]) {
-  return config.near.enabled ? <RentShelfNear {...props} /> : null;
+  if (config.near.enabled) return <RentShelfNear {...props} />;
+  if (sealedRentalsOn())
+    return (
+      <RentShelfSealed passes={props.passes} picked={props.picked} onToggle={props.onToggle} {...(props.disabled !== undefined ? { disabled: props.disabled } : {})} />
+    );
+  return null;
 }

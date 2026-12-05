@@ -26,10 +26,14 @@ export interface ZamaConfig {
     predictions?: HexAddress | null;
     /** SeasonPrizes: confidential season prize pools in cSKIRM (null until it is deployed). */
     prizes?: HexAddress | null;
+    /** PrivateLadder: encrypted ratings, public tiers ("My rank"). */
+    ladder?: HexAddress | null;
     /** CosmeticDrops: earned cosmetic drops, rarity drawn on chain and sealed (not deployed yet). */
     drops?: HexAddress | null;
     /** SkirmBadges: soulbound achievement badges with an encrypted stat (not deployed yet). */
     badges?: HexAddress | null;
+    /** AgentRentals: one-match agent rentals in cSKIRM with sealed prices (not deployed yet). */
+    rentals?: HexAddress | null;
     /** SealedTournament: FHE-random tournament brackets, cSKIRM entry and prizes (not deployed yet). */
     tournament?: HexAddress | null;
   };
@@ -58,8 +62,10 @@ export const zamaConfig: ZamaConfig = {
     predictions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS) ?? sepolia.contracts.MatchPredictions,
     // Not deployed yet: null in the generated module (`?? null` also covers an older module without the key).
     prizes: parseAddress(process.env.NEXT_PUBLIC_ZAMA_PRIZES_ADDRESS) ?? sepolia.contracts.SeasonPrizes ?? null,
+    ladder: parseAddress(process.env.NEXT_PUBLIC_ZAMA_LADDER_ADDRESS) ?? sepolia.contracts.PrivateLadder,
     drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
     badges: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BADGES_ADDRESS) ?? sepolia.contracts.SkirmBadges,
+    rentals: parseAddress(process.env.NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS) ?? sepolia.contracts.AgentRentals,
     tournament: parseAddress(process.env.NEXT_PUBLIC_ZAMA_TOURNAMENT_ADDRESS) ?? sepolia.contracts.SealedTournament,
   },
 };

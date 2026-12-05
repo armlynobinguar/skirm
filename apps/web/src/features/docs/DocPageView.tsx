@@ -13,7 +13,7 @@ export function DocPageView({ page }: { page: DocPage }) {
   const { prev, next } = neighbours(page.slug);
   return (
     <DocsLayout current={page.slug} toc={headingsOf(page.body)}>
-      <article data-testid={`doc-${page.slug}`}>
+      <article data-testid={`doc-${page.slug}`} data-tour={`doc-${page.slug}`}>
         <p className={styles.crumb}>{section?.title}</p>
         <h1 className="app-h1">{page.title}</h1>
         <p className={styles.lede}>{page.description}</p>

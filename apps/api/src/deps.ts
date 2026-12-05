@@ -22,6 +22,7 @@ import type {
   SafePostOptions,
   SafePostResult,
   RentalVerifier,
+  RentalsReader,
   MarketTxVerifier,
   SealedTournamentOperator,
   Minter,
@@ -137,6 +138,11 @@ export interface ApiDeps {
    * mints to the linked EVM address with the stat encrypted server-side. Absent: the NEAR badges above.
    */
   zamaBadges?: ZamaBadgeMinter;
+  /**
+   * Agent rentals with sealed prices on Sepolia (ZAMA_ENABLED, AgentRentals deployed): checks the
+   * offers owners post and the `Rented` events that grant passes. Absent: /zama/rentals answers 404.
+   */
+  sealedRentals?: RentalsReader;
   /**
    * Sealed tournament seeding on Sepolia (ZAMA_ENABLED, SealedTournament deployed, the operator key
    * set): creates sealed tournaments on chain, draws their seed and records their results. Absent:

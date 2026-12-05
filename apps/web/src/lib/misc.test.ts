@@ -36,6 +36,9 @@ describe('routes', () => {
     expect(routes.matchResult('mat_1')).toBe('/matches/mat_1/result');
     expect(routes.fog()).toBe('/fog');
     expect(routes.fog('7')).toBe('/fog?game=7');
+    expect(routes.fogWatch('7')).toBe('/fog/7');
+    expect(screenOf(routes.fogWatch('7'))).toMatchObject({ key: 'fog-watch', back: '/fog' });
+    expect(navGroupOf(routes.fogWatch('7'))).toBe('pvp');
     expect(screenOf(routes.fog())).toMatchObject({ key: 'fog', title: 'Fog Skirm', back: '/pvp' });
     expect(screenOf('/')).toBeNull();
   });

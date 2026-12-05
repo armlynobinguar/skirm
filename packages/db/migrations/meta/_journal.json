@@ -213,10 +213,17 @@
       "breakpoints": true
     },
     {
-      "idx": 30,
+      "idx": 31,
       "version": "7",
-      "when": 1796110075980,
-      "tag": "0030_sealed_tournaments",
+      "when": 1796198127928,
+      "tag": "0031_zama_rentals",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1796284527928,
+      "tag": "0032_sealed_tournaments",
       "breakpoints": true
     }
   ]

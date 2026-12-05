@@ -24,7 +24,11 @@ describe('GET /ops/stats without OPS_TOKEN', () => {
 describe('GET /ops/stats', () => {
   let h: Harness;
   beforeAll(async () => {
-    h = await setup({ config: { OPS_TOKEN: TOKEN, COST_ALERT_DAILY_USD: 10 } });
+    // The ledger and match endings are stamped with the harness clock, match rows by the database:
+    // start the clock at the wall time so both land inside the windows, which read the same clock.
+    // (A clock fixed in the past made this fail once it was more than 30 days old.)
+    h = await setup({ now: new Date().toISOString(), config: { OPS_TOKEN: TOKEN, COST_ALERT_DAILY_USD: 10 } });
+    h.deps.now = () => new Date(h.clock.now);
   });
   afterAll(() => h.close());
 
@@ -48,7 +52,7 @@ describe('GET /ops/stats', () => {
       stats: { A: crewStats(0.125, 30), B: crewStats(0.075, 20) },
     });
     await h.repos.v2Matches.create({ mapId: 'saltmarsh-weir', ranked: false, teamA: bo.accountId, teamB: ada.accountId });
-    const today = new Date().toISOString().slice(0, 10);
+    const today = new Date(h.clock.now).toISOString().slice(0, 10);
     h.costs.totals[today] = 0.42;
 
     const res = await h.http().get('/ops/stats').set('authorization', `Bearer ${TOKEN}`);
@@ -109,7 +113,9 @@ describe('opsTokenMatches', () => {
 describe('GET /ops/talk-rates', () => {
   let h: Harness;
   beforeAll(async () => {
-    h = await setup({ config: { OPS_TOKEN: TOKEN } });
+    // See GET /ops/stats above: one clock, started at the wall time.
+    h = await setup({ now: new Date().toISOString(), config: { OPS_TOKEN: TOKEN } });
+    h.deps.now = () => new Date(h.clock.now);
   });
   afterAll(() => h.close());
 

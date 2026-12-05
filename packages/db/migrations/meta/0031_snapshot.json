@@ -1,5 +1,5 @@
 {
-  "id": "8c20dfb7-4806-4c98-bfd9-ae1ab8835ccc",
+  "id": "4e167c83-cac1-456a-90e2-ebd31e0a467e",
   "prevId": "240e63c1-8250-470b-ac95-d67be3f3a90c",
   "version": "7",
   "dialect": "postgresql",
@@ -4202,6 +4202,18 @@
           "notNull": true,
           "default": true
         },
+        "contract_address": {
+          "name": "contract_address",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "chain_offer_id": {
+          "name": "chain_offer_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -4248,6 +4260,28 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
+        },
+        "rental_offers_chain_uq": {
+          "name": "rental_offers_chain_uq",
+          "columns": [
+            {
+              "expression": "contract_address",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "chain_offer_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "where": "\"rental_offers\".\"chain_offer_id\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -4284,7 +4318,7 @@
       "checkConstraints": {
         "rental_offers_price_ck": {
           "name": "rental_offers_price_ck",
-          "value": "\"rental_offers\".\"price_yocto\" > 0"
+          "value": "\"rental_offers\".\"price_yocto\" > 0 or \"rental_offers\".\"chain_offer_id\" is not null"
         }
       },
       "isRLSEnabled": false
@@ -6318,18 +6352,6 @@
           "notNull": true,
           "default": 0
         },
-        "evm_address": {
-          "name": "evm_address",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "paid": {
-          "name": "paid",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": false
-        },
         "joined_at": {
           "name": "joined_at",
           "type": "timestamp with time zone",
@@ -6458,32 +6480,6 @@
           "notNull": true,
           "default": 0
         },
-        "sealed": {
-          "name": "sealed",
-          "type": "boolean",
-          "primaryKey": false,
-          "notNull": true,
-          "default": false
-        },
-        "entry_fee": {
-          "name": "entry_fee",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 0
-        },
-        "chain_seed": {
-          "name": "chain_seed",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "chain_seed_tx": {
-          "name": "chain_seed_tx",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
         "status": {
           "name": "status",
           "type": "text",
@@ -6591,10 +6587,6 @@
         "tournaments_pool_ck": {
           "name": "tournaments_pool_ck",
           "value": "\"tournaments\".\"prize_pool\" >= 0"
-        },
-        "tournaments_entry_fee_ck": {
-          "name": "tournaments_entry_fee_ck",
-          "value": "\"tournaments\".\"entry_fee\" >= 0"
         }
       },
       "isRLSEnabled": false
