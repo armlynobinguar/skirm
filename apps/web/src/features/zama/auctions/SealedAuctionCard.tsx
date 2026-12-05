@@ -5,7 +5,7 @@
 // the clearing price, the only two numbers the chain ever opens. Private: the bid box encrypts the
 // amount in this tab before it leaves the browser, and "Your bid: 🔒 Reveal" user-decrypts the
 // caller's own bid (only its wallet holds ACL access). Losers get their escrow back by confidential
-// transfer, so their amounts are never revealed.
+// transfer, so their amounts are never revealed. "Share 🔒" shows the caller's own bid to one address.
 import { Button, TextField } from '@skirm/ui';
 import { useEffect, useRef, useState } from 'react';
 import type { SealedAuctionCard as Card } from '@/lib/api/zamaTypes';
@@ -32,6 +32,8 @@ import {
 } from './auctions';
 import s from './auctions.module.css';
 import { SealBadge, WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { ShareValue } from '@/features/zama/disclosure/ShareValue';
+import { asAddress, type AclApi } from '@/features/zama/disclosure/disclosure';
 import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 export interface SealedAuctionCardProps {
@@ -42,17 +44,20 @@ export interface SealedAuctionCardProps {
   api?: AuctionApi;
   /** Tests: a fixed wallet address instead of the injected wallet's. */
   address?: string | null;
+  /** Tests: the ACL for Share. */
+  aclApi?: AclApi;
 }
 
 type Busy = 'bid' | 'reveal' | 'close' | 'refund' | null;
 
-export function SealedAuctionCard({ card, contract, api: injected, address: fixedAddress }: SealedAuctionCardProps) {
+export function SealedAuctionCard({ card, contract, api: injected, address: fixedAddress, aclApi }: SealedAuctionCardProps) {
   const id = BigInt(card.auctionId);
   const reader = useRef<AuctionApi | null>(null);
   if (!reader.current) reader.current = injected ?? auctionApi(readOnlyRunner(), contract);
   const [chain, setChain] = useState<ChainAuction | null>(null);
   const [address, setAddress] = useState<string | null>(fixedAddress ?? null);
   const [hasBid, setHasBid] = useState(false);
+  const [bidHandle, setBidHandle] = useState<`0x${string}` | null>(null);
   const [refunded, setRefunded] = useState(false);
   const [mine, setMine] = useState<bigint | null>(null);
   // Lock (or an account / chain switch) hides what was revealed here.
@@ -89,6 +94,7 @@ export function SealedAuctionCard({ card, contract, api: injected, address: fixe
           const [h, r] = await Promise.all([api.bidOf(id, address), api.refunded(id, address)]);
           if (gone) return;
           setHasBid(!isZeroHandle(h));
+          setBidHandle(h);
           setRefunded(r);
         }
       } catch {
@@ -137,6 +143,7 @@ export function SealedAuctionCard({ card, contract, api: injected, address: fixe
       const [a, h, r] = await readAfter((t) => Promise.all([api.get(id, t), api.bidOf(id, me, t), api.refunded(id, me, t)]), writer.floor?.block);
       setChain(a);
       setHasBid(!isZeroHandle(h));
+      setBidHandle(h);
       setRefunded(r);
     } catch (e) {
       setError(errorMessage(e));
@@ -224,15 +231,25 @@ export function SealedAuctionCard({ card, contract, api: injected, address: fixe
       ) : null}
 
       {hasBid ? (
-        mine !== null ? (
-          <p className={s.result} data-testid="zama-auction-mine">
-            Your bid: {formatUnits6(mine)} cSKIRM <span className={s.muted}>· only you can see this</span>
-          </p>
-        ) : (
-          <Button variant="secondary" size="sm" onClick={() => void reveal()} disabled={busy !== null} data-testid="zama-auction-reveal">
-            Your bid: 🔒 Reveal
-          </Button>
-        )
+        <div className={s.row}>
+          {mine !== null ? (
+            <p className={s.result} data-testid="zama-auction-mine">
+              Your bid: {formatUnits6(mine)} cSKIRM <span className={s.muted}>· only you, and anyone you share it with, can see this</span>
+            </p>
+          ) : (
+            <Button variant="secondary" size="sm" onClick={() => void reveal()} disabled={busy !== null} data-testid="zama-auction-reveal">
+              Your bid: 🔒 Reveal
+            </Button>
+          )}
+          <ShareValue
+            value={
+              bidHandle && !isZeroHandle(bidHandle) && asAddress(address) && asAddress(contract)
+                ? { kind: 'bid', owner: asAddress(address)!, handle: bidHandle, contract: asAddress(contract)!, auctionId: id }
+                : null
+            }
+            {...(aclApi ? { api: aclApi } : {})}
+          />
+        </div>
       ) : null}
 
       {phase === 'ended' || phase === 'closing' ? (

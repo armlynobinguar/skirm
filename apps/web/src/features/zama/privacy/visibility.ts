@@ -1,5 +1,6 @@
 // Who can read each confidential value, and when. Taken from the contracts' ACLs (FHE.allow and
 // FHE.makePubliclyDecryptable in packages/fhevm/contracts): change a contract's ACL, change this too.
+// "Share 🔒" (features/zama/disclosure) adds one address to one value's ACL from the holder's wallet.
 export interface VisibilityRow {
   value: string;
   /** Who can decrypt it, and when. */
@@ -10,7 +11,7 @@ export interface VisibilityRow {
 
 export const VISIBILITY = {
   credits: [
-    { value: 'Your balance', who: 'Only your wallet.', state: 'sealed' },
+    { value: 'Your balance', who: 'Only your wallet, plus any address you share that one balance with (Share 🔒).', state: 'sealed' },
     { value: 'The amount of a transfer', who: 'Only the two wallets. That a transfer happened is public.', state: 'sealed' },
   ],
   loadout: [
@@ -35,7 +36,7 @@ export const VISIBILITY = {
     { value: 'Everything, once the game ends', who: 'Everyone, with a proof.', state: 'open' },
   ],
   auction: [
-    { value: 'Your bid', who: 'Only your wallet, for good. The second-highest bid becomes the public price.', state: 'sealed' },
+    { value: 'Your bid', who: 'Only your wallet, for good, plus any address you share it with. The second-highest bid becomes the public price.', state: 'sealed' },
     { value: 'The running highest bid', who: 'Nobody while bidding is open.', state: 'sealed' },
     { value: 'A sealed reserve', who: 'Only the seller, unless it becomes the price.', state: 'sealed' },
     { value: 'The winner and the price', who: 'Everyone, after the close.', state: 'open' },
@@ -60,7 +61,7 @@ export const VISIBILITY = {
     { value: 'Who placed, and how many added to the pool', who: 'Everyone.', state: 'open' },
   ],
   ladder: [
-    { value: 'Your exact rating', who: 'Only your wallet, for good. Not other players, not skirm, not the game server.', state: 'sealed' },
+    { value: 'Your exact rating', who: 'Only your wallet, plus any address you share that one value with (Share 🔒). Not skirm, not the game server.', state: 'sealed' },
     { value: 'Each rating change', who: 'Only your wallet: you see the new number, nobody sees the step.', state: 'sealed' },
     { value: '"Close enough to pair?"', who: 'Only the game server, as one yes or no. Never the ratings behind it.', state: 'sealed' },
     { value: 'Your tier (Bronze to Master)', who: 'Everyone, once a report changes it and the tier is revealed with a proof.', state: 'open' },
