@@ -7,6 +7,7 @@ import { consoleLogger, type Logger, type RealtimeDeps } from './deps';
 import { V2Hub, V2HubError } from './v2/hub';
 import { CosmeticDropSync } from './v2/drops';
 import { LADDER_CHECK_TIMEOUT_MS, LADDER_VETO_MS, PrivateLadderSync } from './v2/ladder';
+import { SkillRoyaltySync } from './v2/royalties';
 import { DEFAULT_V2_TIMING } from './v2/match';
 import { PubSubV2FrameStore } from './v2/replay';
 import {
@@ -116,6 +117,9 @@ export class RealtimeHub {
               clearTimeout: (t) => this.scheduler.clearTimeout(t),
             }),
           }
+        : {}),
+      ...(deps.skillRoyalties
+        ? { royalties: new SkillRoyaltySync(deps.skillRoyalties, deps.repos, this.log, { setTimeout: (fn, ms) => this.scheduler.setTimeout(fn, ms) }) }
         : {}),
       log: this.log,
     });

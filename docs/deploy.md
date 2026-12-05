@@ -182,11 +182,11 @@ Repository variables (Settings → Secrets and variables → Actions → Variabl
 
 ### Zama Protocol (Sepolia)
 
-The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, earned cosmetic drops, season prizes) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer), `ZAMA_LADDER_MATCHMAKING`, and for the test ETH drip `ZAMA_DRIP_WEI` (wei per drip, default `500000000000000`, 0.0005 ETH) and `ZAMA_DRIP_DAILY_CAP` (drips per 24 hours, default 50).
+The confidential features (sealed loadouts and stakes, Fog Skirm, sealed auctions, benchmark seeds, sealed predictions, the private ladder, earned cosmetic drops, season prizes, and skill royalties once `SkillRoyalties` is deployed) stay off until the `ZAMA_ENABLED` repository variable is `1`. The deploy then sets `ZAMA_ENABLED=1` on api, worker and realtime and bakes `NEXT_PUBLIC_ZAMA_ENABLED=1` into the web image. Contract addresses come from `packages/fhevm/generated` (written by `npm run deploy:sepolia -w @skirm/fhevm`, [packages/fhevm/README.md](../packages/fhevm/README.md)), which is bundled into every image, so a redeploy of the contracts redeploys every service on the next push. Optional variables: `SEPOLIA_RPC_URL` (default publicnode), `ZAMA_RELAYER_URL` (default the SDK's Sepolia relayer), `ZAMA_LADDER_MATCHMAKING`, and for the test ETH drip `ZAMA_DRIP_WEI` (wei per drip, default `500000000000000`, 0.0005 ETH) and `ZAMA_DRIP_DAILY_CAP` (drips per 24 hours, default 50).
 
 Agent rentals in cSKIRM with sealed prices (`AgentRentals`) are deployed at `0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca` but not recorded yet: until it is added to `deployments/sepolia.json` and `generated/` is regenerated and committed, the api's `/zama/rentals` routes answer 404 and the web keeps rentals hidden. No new repository variable or secret: the address comes from `packages/fhevm/generated` (optional override `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS`), the server reads the chain only, and migration `0031_zama_rentals` runs with the others.
 
-The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets, reports to the private ladder, grants earned cosmetic drops and pays the season prizes. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
+The operator key settles sealed matches, commits benchmark seeds, runs the prediction markets, reports to the private ladder, grants earned cosmetic drops, pays the season prizes and accrues skill royalties after ranked wins. It is the deployer of `packages/fhevm` unless the deploy set `MATCH_OPERATOR` and the others. Keep it in Secret Manager, never in GitHub. Without the secret, the servers only read the chain and the deploy prints a warning.
 
 ```bash
 printf %s "$OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-operator-key --data-file=-
@@ -223,6 +223,8 @@ variable is needed.
 ```bash
 printf %s "$BADGES_OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-badges-key --data-file=-
 ```
+
+Skill royalties need no new variable or secret: once `SkillRoyalties` is deployed (not yet; [packages/fhevm/README.md](../packages/fhevm/README.md#skillroyalties-confidential-skill-royalties-in-cskirm)) and `generated/` is committed, realtime accrues with the same operator key. Fund its pool by pointing SkillAuction's treasury at it (`SkillAuction.setFee(<royalties>, <bps>)`, by the auction's owner) or by sending it cSKIRM.
 
 After changing a variable or a secret, run the deploy workflow by hand with `services=all`: the default `services=auto` redeploys only the pieces whose files changed, so a new value would wait for the next commit that touches each service (the web image built for a commit is reused, so a new `SAMPLE_MATCH_ID` lands with the next commit deployed with `services=web` or `all`).
 

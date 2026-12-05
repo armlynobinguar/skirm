@@ -66,6 +66,12 @@ export const VISIBILITY = {
     { value: 'Your tier (Bronze to Master)', who: 'Everyone, once a report changes it and the tier is revealed with a proof.', state: 'open' },
     { value: 'Your match count and the results reported', who: 'Everyone.', state: 'open' },
   ],
+  royalties: [
+    { value: 'What your skills earned', who: 'Only your wallet. Not the players who won with them, not the game server.', state: 'sealed' },
+    { value: 'What you claimed', who: 'Only your wallet.', state: 'sealed' },
+    { value: 'The royalty pool', who: 'Nobody, not even the platform owner.', state: 'sealed' },
+    { value: 'That your skill earned after a win, and that you claimed', who: 'Everyone (each is a transaction).', state: 'open' },
+  ],
   benchmarks: [
     { value: 'The seed', who: 'Only the platform operator until the results are posted, or the reveal window passes. Then everyone.', state: 'open' },
     { value: 'The prompt hash, results hash and score', who: 'Everyone.', state: 'open' },

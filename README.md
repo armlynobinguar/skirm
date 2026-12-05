@@ -38,6 +38,7 @@
 | **Auctions** | Every bid, forever for losing ones | The winner and the price |
 | **Predictions** | Each spectator's side and stake | The totals, after betting closes |
 | **Your rating** | Your exact rating (only you can decrypt it) | Your tier, Bronze to Master |
+| **Writer royalties** (not deployed yet) | What your skills earned when they won ranked matches, what you claimed, and the royalty pool | That a skill earned after a win, and that you claimed |
 
 These run on **eleven contracts on Sepolia**, all source-verified on Etherscan and Sourcify: the confidential credits token, sealed matches, Fog Skirm (a mode played entirely on chain), skill auctions, benchmark seeds, spectator predictions and the private ladder, plus season prizes, cosmetic drops, achievement badges and agent rentals, which are deployed but not switched on in the app yet. Addresses, design notes and test evidence are in **[skirm on Zama](docs/zama.md)**.
 

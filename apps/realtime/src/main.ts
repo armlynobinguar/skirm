@@ -13,6 +13,7 @@ import {
   createDropGranter,
   createLadderOperator,
   createMatchSettler,
+  createRoyaltyOperator,
   createPredictionOperator,
   createSealedMatchReader,
   createVault,
@@ -94,6 +95,9 @@ async function bootstrap(): Promise<void> {
     // Earned cosmetic drops (ZAMA_ENABLED, CosmeticDrops deployed, the same operator key): a drop is
     // granted on every 5th ranked win of a player with a linked address. Null when off.
     cosmeticDrops: createDropGranter(process.env, log),
+    // Confidential skill royalties (ZAMA_ENABLED, SkillRoyalties deployed, the same operator key): a
+    // ranked win accrues cSKIRM to the writers of the winning crew's skills. Null when off.
+    skillRoyalties: createRoyaltyOperator(process.env, log),
     log,
   };
 

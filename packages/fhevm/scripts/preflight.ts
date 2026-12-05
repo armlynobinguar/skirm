@@ -35,6 +35,7 @@ async function main(): Promise<void> {
     SeasonPrizes: [placeholder, placeholder, [3000, 2000, 1500, 500, 500, 500, 500, 500, 500, 500]],
     SkirmBadges: [placeholder],
     AgentRentals: [placeholder, ethers.ZeroAddress, 0],
+    SkillRoyalties: [placeholder, placeholder, [1_000_000n, 2_000_000n]],
   };
   let total = 0n;
   for (const name of EXPORTED_CONTRACTS) {
