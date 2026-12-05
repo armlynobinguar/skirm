@@ -8,7 +8,7 @@ import { authHeaders } from '../auth/credentials';
 import type { MatchDecisions } from './decisions';
 import type { PublicMatchLog } from './matchLogTypes';
 import { ApiError, errorFromBody } from './errors';
-import type { DropFulfilled, DropsInfo, EvmLink, SealedAuctionCard, SealedAuctionList, SealedRentalList, SealedRentalPass, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
+import type { DropFulfilled, DropsInfo, EvmLink, SealedAuctionCard, SealedAuctionList, SealedRentalList, SealedRentalPass, SponsorRelayRequest, SponsorRelayResponse, SponsorStatus, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
 import type { Campaign, CampaignStart } from './campaignTypes';
 import type {
   BackingConfig,
@@ -194,6 +194,10 @@ export interface ApiClient {
   registerSealedRentalOffer(body: { agentId: string; txHash: string }): Promise<{ offer: { offerId: string; agentId: string; chainOfferId: string; active: boolean } }>;
   /** POST /zama/rentals/passes: records the one-match passes a confirm transaction granted the caller. */
   claimSealedRental(txHash: string): Promise<{ passes: SealedRentalPass[] }>;
+  /** GET /zama/sponsor: whether skirm pays the gas for the caller's next calls (EIP-7702; off until deployed). */
+  sponsorStatus(): Promise<SponsorStatus>;
+  /** POST /zama/sponsor/relay: 202 with the sponsor's tx hash; 429 `rate_limited`, 422 for refused calls. */
+  sponsorRelay(body: SponsorRelayRequest): Promise<SponsorRelayResponse>;
 
   /** GET /bench: the test bench's cost here and the caller's runs left this hour. */
   benchInfo(): Promise<BenchInfo>;
@@ -495,6 +499,8 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     sealedRentalOffers: () => get('/zama/rentals'),
     registerSealedRentalOffer: (body) => json('POST', '/zama/rentals/offers', { body }),
     claimSealedRental: (txHash) => json('POST', '/zama/rentals/passes', { body: { txHash } }),
+    sponsorStatus: () => get('/zama/sponsor'),
+    sponsorRelay: (body) => json('POST', '/zama/sponsor/relay', { body }),
 
     benchInfo: () => get('/bench'),
     startBenchRun: (body) => json('POST', '/bench/runs', { body }),

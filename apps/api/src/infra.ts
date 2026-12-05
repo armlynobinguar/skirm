@@ -1,5 +1,5 @@
 // Production and in-memory implementations of the injected queue and spend reader (deps.ts).
-import { costKey, enqueueBenchmark, type BenchmarkJobData } from '@skirm/server';
+import { costKey, enqueueBenchmark, type BenchmarkJobData, type SponsorCounterStore } from '@skirm/server';
 import type { Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
 import type { BenchmarkQueue, DailyCostReader } from './deps';
@@ -51,5 +51,19 @@ export class MemoryDailyCosts implements DailyCostReader {
   readonly totals: Record<string, number> = {};
   async usd(days: string[]): Promise<Record<string, number> | null> {
     return Object.fromEntries(days.map((d) => [d, this.totals[d] ?? 0]));
+  }
+}
+
+/** The gas sponsor's daily counters in Redis, shared by every api instance (INCRBY, then the key's TTL). */
+export class RedisSponsorCounters implements SponsorCounterStore {
+  constructor(private readonly redis: Pick<Redis, 'multi' | 'get'>) {}
+  async add(key: string, by: number, ttlMs: number): Promise<number> {
+    const res = await this.redis.multi().incrby(key, by).pexpire(key, ttlMs).exec();
+    const [err, n] = res?.[0] ?? [new Error('redis multi failed'), null];
+    if (err) throw err;
+    return Number(n);
+  }
+  async get(key: string): Promise<number> {
+    return Number((await this.redis.get(key)) ?? 0);
   }
 }

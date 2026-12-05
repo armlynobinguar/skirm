@@ -18,6 +18,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SeasonPrizes` ([`0x5C2276fcc6415FA97ffa7222297dd907d91DdC82`](https://sepolia.etherscan.io/address/0x5C2276fcc6415FA97ffa7222297dd907d91DdC82), not wired in yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
 | `CosmeticDrops` ([`0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC`](https://sepolia.etherscan.io/address/0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC), not wired in yet) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
 | `AgentRentals` ([`0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca`](https://sepolia.etherscan.io/address/0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca), not wired in yet) | One-match agent rentals paid in cSKIRM with sealed prices: the owner's per-match price and the renter's payment stay ciphertexts; the contract checks `amount >= price` under FHE, pays the owner, refunds the change (or everything when short), and only "the rental happened" goes public. See below. |
+| `SkirmSponsoredDelegate` | **Not deployed yet.** EIP-7702 delegate for gas-sponsored calls: the player's EOA runs it, so skirm's sponsor can pay the gas while the game contracts still see the player as `msg.sender` (input proofs, ACL, operators). Only a call the EOA signed (EIP-712, per-account nonce, deadline) runs. See below and [docs/gas-sponsorship.md](../../docs/gas-sponsorship.md). |
 
 ## Setup
 
@@ -851,6 +852,33 @@ the stat", a user decryption by the holder's wallet.
 **Known limits.** Which badges an address holds is public by design, and so is the minimum the stat
 must be (the achievement's target). Badges go to the address linked at mint time; a player who links a
 new address keeps the old badges there. Granting a viewer cannot be undone.
+
+## SkirmSponsoredDelegate: gas-sponsored calls (not deployed yet)
+
+A new player's first confidential actions shouldn't need Sepolia ETH. A forwarder (EIP-2771) or a
+plain ERC-4337 smart account would change `msg.sender`, and the deployed contracts bind input
+proofs, ACL and operator approvals to it. With EIP-7702 the player's EOA itself runs this contract.
+The sponsor sends a transaction *to the player's address* calling
+`execute(target, data, deadline, signature)`, and the EOA calls the game contract.
+
+- `execute` runs only if the EOA signed `SponsoredCall(target, data, nonce, deadline)` under the
+  EIP-712 domain (`SkirmSponsoredDelegate`, `1`, chain id, verifyingContract = the EOA).
+- Nonce in ERC-7201 storage (`skirm.sponsored-delegate`), consumed on success. There's also a
+  deadline. No ETH is forwarded, calls to the account itself are refused, and a failing call
+  reverts the whole transaction.
+- `receive()` keeps plain ETH transfers to a delegated EOA working.
+
+The tests (`test/SkirmSponsoredDelegate.ts`) run type-4 transactions on the hardhat network (osaka)
+with the FHEVM mock. A fresh key holding 0 ETH claims the cSKIRM faucet, makes a confidential
+transfer with an input proof made for its own address, and approves an operator, all paid by the
+sponsor. Bad signers, swapped calldata or target, replays, expired deadlines, another chain's
+signature and failing calls are all refused.
+
+Deploy it on its own, never as part of the default list: `DEPLOY_CONTRACTS=SkirmSponsoredDelegate`.
+It takes no constructor arguments and isn't exported to `generated/`. The api's sponsor needs its
+address as `ZAMA_SPONSOR_DELEGATE_ADDRESS` plus a funded `ZAMA_SPONSOR_KEY`. Mainstream injected
+wallets can't sign the 7702 authorization a site asks for, so even deployed it only serves local or
+embedded keys. docs/gas-sponsorship.md has the full picture.
 
 ## Deploy to Sepolia
 

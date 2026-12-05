@@ -15,6 +15,7 @@ import {
   createDropsReader,
   createZamaBadgeMinter,
   createRentalsReader,
+  createGasSponsor,
   createNearAdapters,
   createQueue,
   createRedis,
@@ -24,7 +25,7 @@ import {
 } from '@skirm/server';
 import { createApp } from './app.module';
 import type { ApiDeps } from './deps';
-import { BullBenchmarkQueue, RedisDailyCosts } from './infra';
+import { BullBenchmarkQueue, RedisDailyCosts, RedisSponsorCounters } from './infra';
 import { RedisReadCache } from './read-cache';
 import { RpcNearKeyChecker } from './near-link';
 import { RedisRateLimitStore, rateLimitsFromEnv } from './rate-limit';
@@ -65,6 +66,8 @@ async function main(): Promise<void> {
   // Achievement badges on Sepolia: only with ZAMA_ENABLED, SkirmBadges deployed and an operator key.
   const zamaBadges = createZamaBadgeMinter(process.env);
   const sealedRentals = createRentalsReader(process.env);
+  // Off unless ZAMA_ENABLED, ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS are set.
+  const sponsor = createGasSponsor(process.env, console, new RedisSponsorCounters(queueRedis));
   const deps: ApiDeps = {
     config: {
       ...config,
@@ -117,6 +120,8 @@ async function main(): Promise<void> {
     ...(zamaBadges ? { zamaBadges } : {}),
     // Agent rentals with sealed prices: only with ZAMA_ENABLED and AgentRentals deployed.
     ...(sealedRentals ? { sealedRentals } : {}),
+    // Gas-sponsored first transactions (EIP-7702): only once the delegate is deployed and a key is set.
+    ...(sponsor ? { sponsor } : {}),
     benchmarkQueue,
     costs: new RedisDailyCosts(readRedis),
     // Hot public reads (ladders, seasons, market, tournaments, community maps) for a few seconds.

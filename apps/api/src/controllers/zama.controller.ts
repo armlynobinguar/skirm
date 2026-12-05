@@ -9,12 +9,16 @@
 //   POST /zama/auctions    { skillId, version, auctionId }  registers the caller's on-chain auction
 //   GET  /zama/drip                              the test ETH drip: on or off, amount, next allowed
 //   POST /zama/drip                              sends test ETH to the caller's linked address
+//   GET  /zama/sponsor                           gas sponsorship status for the caller's linked address
+//   POST /zama/sponsor/relay { target, data, deadline, signature, authorization? }  sponsors one call
 //   GET  /zama/drops                             the caller's earned drops already turned into items
 //   POST /zama/drops/:dropId/fulfil              grants the item for a drop the caller opened on chain
 //
 // Auction routes answer 404 `auctions_disabled` unless ZAMA_ENABLED is on and SkillAuction is
 // deployed (deps.auctions); drop routes 404 `drops_disabled` unless CosmeticDrops is deployed
-// (deps.drops). The EVM link works either way.
+// (deps.drops). The EVM link works either way. The sponsor routes are off (status
+// `{ enabled: false }`, relay 404 `sponsor_disabled`) unless deps.sponsor is set: ZAMA_ENABLED,
+// ZAMA_SPONSOR_KEY and the deployed delegate (docs/gas-sponsorship.md).
 //
 // The drip ("Get started on Sepolia") is on with ZAMA_ENABLED and a drip key (deps.drip); off, GET
 // says `enabled: false` and POST answers 404 `drip_disabled`. One drip per account and per address
@@ -29,6 +33,7 @@ import { Body, Controller, Get, HttpCode, Inject, Param, Post, Put, Query } from
 import type { AccountRow, SkillAuctionRow } from '@skirm/db';
 import {
   AuctionCheckError,
+  SponsorError,
   auctionSkillRef,
   checkRegisteredAuction,
   fulfilDrop,
@@ -54,6 +59,35 @@ const registerBody = z
   })
   .strict();
 const listQuery = z.object({ skillId: skillId.optional() });
+const hex = (max: number) => z.string().regex(/^0x[0-9a-fA-F]*$/).max(max);
+const uintString = z.string().regex(/^(0x[0-9a-fA-F]{1,64}|[0-9]{1,78})$/);
+const relayBody = z
+  .object({
+    target: evmAddress,
+    // An input proof for a full sealed loadout is a few KB; 32 KB leaves room and bounds the work.
+    data: hex(32_768),
+    deadline: z.number().int().positive(),
+    signature: z.string().regex(/^0x[0-9a-fA-F]{130}$/),
+    authorization: z
+      .object({
+        address: evmAddress,
+        chainId: uintString,
+        nonce: uintString,
+        r: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+        s: z.string().regex(/^0x[0-9a-fA-F]{64}$/),
+        yParity: z.union([z.literal(0), z.literal(1)]),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+
+/** HTTP status per sponsor refusal: limits are 429, a gas spike 503, everything else the caller's request. */
+function sponsorStatus(code: SponsorError['code']): number {
+  if (code === 'rate_limited' || code === 'budget_exhausted') return 429;
+  if (code === 'gas_price_too_high') return 503;
+  return 422;
+}
 
 const dripDisabled = () => new ApiError(404, 'drip_disabled', 'the test ETH drip is not enabled on this server');
 const disabled = () => new ApiError(404, 'auctions_disabled', 'sealed auctions are not enabled on this server');
@@ -195,6 +229,37 @@ export class ZamaController {
     });
     const [view] = await this.views([row]);
     return view;
+  }
+
+  @Get('sponsor')
+  async sponsorStatus(@CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const sponsor = this.deps.sponsor;
+    if (!sponsor) return { enabled: false };
+    if (!account.evmAddress) return { enabled: true, linked: false, delegate: sponsor.delegate };
+    try {
+      return { ...(await sponsor.status(account.id, account.evmAddress)), linked: true };
+    } catch {
+      throw new ApiError(503, 'chain_unavailable', 'Sepolia RPC is unavailable, try again');
+    }
+  }
+
+  @Post('sponsor/relay')
+  @HttpCode(202)
+  async sponsorRelay(@Body() body: unknown, @CurrentAccount() acc?: AccountRow) {
+    const account = mustAccount(acc);
+    const sponsor = this.deps.sponsor;
+    if (!sponsor) throw new ApiError(404, 'sponsor_disabled', 'gas sponsorship is not enabled on this server');
+    const b = parse(relayBody, body);
+    // Only the caller's own linked address: the sponsor's limits are per account and per address.
+    if (!account.evmAddress) throw new ApiError(422, 'evm_link_required', 'link an EVM address first');
+    try {
+      const res = await sponsor.relay({ accountId: account.id, address: account.evmAddress, ...b });
+      return { txHash: res.txHash, contract: res.call.contract, fn: res.call.fn };
+    } catch (err) {
+      if (err instanceof SponsorError) throw new ApiError(sponsorStatus(err.code), err.code, err.message);
+      throw new ApiError(503, 'chain_unavailable', 'Sepolia RPC is unavailable, try again');
+    }
   }
 
   /** The CosmeticDrops address and the item each of the caller's opened drops gave, by drop id. */

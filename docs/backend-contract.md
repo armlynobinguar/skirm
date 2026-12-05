@@ -245,8 +245,10 @@ The confidential features run on the FHEVM contracts in `packages/fhevm` (addres
 | GET | `/zama/rentals` | | other players' sealed (cSKIRM) rental offers on `AgentRentals`: agent stats and owner, never a price. `404 rentals_disabled` unless ZAMA_ENABLED and AgentRentals is deployed (not yet) |
 | POST | `/zama/rentals/offers` | `{ agentId, txHash }` | registers the offer the caller posted: the tx's `OfferPosted` must be for that agent, from the caller's linked EVM address, still active. `422 evm_link_required`, `no_offer`, `wrong_owner`; `409 tx_pending`, `offer_inactive`, `duplicate_offer`; `503 chain_unavailable`. End it with `withdrawOffer` on chain, then `PUT /agents/:id/rental { priceYocto: null }` |
 | POST | `/zama/rentals/passes` | `{ txHash }` | records a one-match pass per `Rented` event in that `confirm` tx for the caller's linked address (checked with `getPass`), keyed by contract and pass id so a retry returns the same pass. `422 wrong_renter`, `no_rental`, `unknown_offer`, `tx_failed`; `409 tx_pending`. `POST /rentals/:offerId` refuses a sealed offer (`409 sealed_offer`) |
+| GET | `/zama/sponsor` | | gas sponsorship for the caller's linked address: `{ enabled: false }` while off; else `{ enabled, linked, delegate, chainId, delegated, remaining, limits, allow }` |
+| POST | `/zama/sponsor/relay` | `{ target, data, deadline, signature, authorization? }` | `202 { txHash, contract, fn }`: skirm sends the caller's signed call through its EIP-7702 delegate and pays the gas. `404 sponsor_disabled`, `422 evm_link_required` and the guard codes (`target_not_allowed`, `function_not_allowed`, `operator_not_allowed`, `bad_calldata`, `bad_deadline`, `account_not_supported`, `authorization_required`, `bad_authorization`, `bad_signature`, `call_reverts`, `gas_cap`), `429 rate_limited` / `budget_exhausted`, `503 gas_price_too_high` |
 
-The auction routes answer `404 auctions_disabled` unless `ZAMA_ENABLED` is on and `SkillAuction` is deployed.
+The auction routes answer `404 auctions_disabled` unless `ZAMA_ENABLED` is on and `SkillAuction` is deployed. The sponsor routes stay off (not live) until the delegate is deployed and `ZAMA_SPONSOR_KEY` is set: [gas-sponsorship.md](gas-sponsorship.md).
 
 ### Cosmetics and credits
 

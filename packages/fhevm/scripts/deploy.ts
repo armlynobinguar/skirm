@@ -58,6 +58,11 @@
  * operator transactions for a nonce.
  * AgentRentals (not deployed yet) takes the same cSKIRM address, TREASURY and RENTAL_FEE_BPS (fee on
  * the sealed price, at most 1000; default 0: the owner gets the whole price).
+ *
+ * SkirmSponsoredDelegate (NOT DEPLOYED YET, never in the default list): the EIP-7702 delegate for
+ * gas-sponsored calls (docs/gas-sponsorship.md). It takes no arguments and is not exported to the
+ * web; deploy it on its own with DEPLOY_CONTRACTS=SkirmSponsoredDelegate, then set its address as the
+ * server's ZAMA_SPONSOR_DELEGATE_ADDRESS.
  */
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { ethers, network } from "hardhat";
@@ -81,7 +86,10 @@ function seasonSplits(): number[] {
   return splits;
 }
 
-type ContractName = (typeof EXPORTED_CONTRACTS)[number];
+/** Deployable on request only (DEPLOY_CONTRACTS), and not part of the generated web module. */
+const OPTIONAL_CONTRACTS = ["SkirmSponsoredDelegate"] as const;
+
+type ContractName = (typeof EXPORTED_CONTRACTS)[number] | (typeof OPTIONAL_CONTRACTS)[number];
 
 const ADDRESS_RE = /^0x[0-9a-fA-F]{40}$/;
 
@@ -139,6 +147,8 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
         feeBps,
       ];
     }
+    case "SkirmSponsoredDelegate":
+      return [];
     case "PrivateLadder": {
       const raw = process.env.LADDER_MATCH_WINDOW || 200;
       const window = Number(raw);
@@ -174,7 +184,7 @@ function selected(): ContractName[] {
   if (!raw) return [...EXPORTED_CONTRACTS];
   const names = raw.split(",").map((s) => s.trim()).filter(Boolean);
   for (const n of names) {
-    if (!(EXPORTED_CONTRACTS as readonly string[]).includes(n)) throw new Error(`DEPLOY_CONTRACTS: unknown contract "${n}"`);
+    if (![...EXPORTED_CONTRACTS, ...OPTIONAL_CONTRACTS].includes(n as ContractName)) throw new Error(`DEPLOY_CONTRACTS: unknown contract "${n}"`);
   }
   return names as ContractName[];
 }
