@@ -23,6 +23,7 @@ import type {
   SafePostOptions,
   SafePostResult,
   RentalVerifier,
+  RentalsReader,
   MarketTxVerifier,
   Minter,
   OwnershipReader,
@@ -137,6 +138,11 @@ export interface ApiDeps {
    * mints to the linked EVM address with the stat encrypted server-side. Absent: the NEAR badges above.
    */
   zamaBadges?: ZamaBadgeMinter;
+  /**
+   * Agent rentals with sealed prices on Sepolia (ZAMA_ENABLED, AgentRentals deployed): checks the
+   * offers owners post and the `Rented` events that grant passes. Absent: /zama/rentals answers 404.
+   */
+  sealedRentals?: RentalsReader;
   /**
    * Gas-sponsored first transactions (EIP-7702, docs/gas-sponsorship.md): only with ZAMA_ENABLED,
    * ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS. Absent: /zama/sponsor says it is off and

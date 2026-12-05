@@ -47,8 +47,15 @@ interface ISkirmMatchLadder {
 ///      start and a step computable from public data anyone could replay the whole ladder in the clear
 ///      and the encryption would hide nothing. The dither keeps each rating's exact value unknowable
 ///      while moving it by at most 3 points a match. The winner gains the step and the loser loses the
-///      same step (zero-sum, as in Elo) within the clamps: never below FLOOR, never above CEILING. A
-///      draw changes nothing (real Elo would move the favourite down a few points).
+///      same step (zero-sum, as in Elo) within the clamps: never below FLOOR, never above CEILING.
+///      Draw: real Elo moves the favourite down and the underdog up by K * (E - 0.5). Here the
+///      higher-rated player gives min(STEP_DRAW, gap / 16) points to the lower-rated one (gap / 16
+///      stays within 2.5 points of K * (E - 0.5) up to a gap of 200; the cap binds from 128). Which side is
+///      higher stays encrypted: the shift is applied with `FHE.select`, never a branch. Players
+///      within 16 points (equal ones included) keep their ratings. A shift of at most a sixteenth of
+///      the gap never crosses the two ratings over, so both stay between the lower and the higher
+///      rating, inside FLOOR .. CEILING. Both tiers are recomputed after a draw, as after a win.
+///      A forfeited or cancelled sealed match is not a draw and changes no rating.
 ///      Tier: after each update the tier index (0 Bronze .. 5 Master, thresholds as
 ///      DEFAULTS.ranked.tiers) is computed under FHE and made publicly decryptable; anyone then
 ///      submits the KMS-signed cleartext with `revealTier` and the contract stores it. Only the tier
@@ -80,6 +87,10 @@ contract PrivateLadder is ZamaEthereumConfig, Ownable2Step {
     uint16 public constant STEP_EVEN = 15;
     /// @notice Base step when the winner was the underdog by at least BAND.
     uint16 public constant STEP_UNDERDOG = 23;
+    /// @notice Largest draw shift: the higher-rated player gives min(STEP_DRAW, gap / 16) to the lower.
+    uint16 public constant STEP_DRAW = 8;
+    /// @notice The draw shift is the gap divided by 2^DRAW_SHIFT_BITS (16), before the cap.
+    uint8 public constant DRAW_SHIFT_BITS = 4;
     /// @notice Per-match dither range: each step gets + [0, DITHER).
     uint16 public constant DITHER = 4;
     /// @notice Tier thresholds (Silver, Gold, Platinum, Diamond, Master), as DEFAULTS.ranked.tiers.
@@ -127,7 +138,8 @@ contract PrivateLadder is ZamaEthereumConfig, Ownable2Step {
 
     /// @notice `player` joined with an encrypted starting rating.
     event Registered(address indexed player, bytes32 ratingHandle);
-    /// @notice A match updated both ratings (`winnerSide` 0: a won, 1: b won, NO_SIDE: draw, no change).
+    /// @notice A match updated both ratings (`winnerSide` 0: a won, 1: b won, NO_SIDE: a draw, or a
+    ///         forfeited / cancelled sealed match, which changes no rating).
     event Reported(bytes32 indexed matchKey, address indexed a, address indexed b, uint8 winnerSide, bool fromChain);
     /// @notice `player`'s new tier is computed and open for public decryption.
     event TierPending(address indexed player, bytes32 tierHandle);
@@ -209,18 +221,24 @@ contract PrivateLadder is ZamaEthereumConfig, Ownable2Step {
         if (a == b) revert SamePlayer(a);
         if (!_players[a].registered) revert NotRegistered(a);
         if (!_players[b].registered) revert NotRegistered(b);
-        (bool onChain, uint8 winner) = _chainWinner(matchKey, a, b);
+        (bool onChain, uint8 winner, bool rated) = _chainWinner(matchKey, a, b);
         if (!onChain) {
             if (msg.sender != operator) revert NotOperator(msg.sender);
             if (winnerSide > 1 && winnerSide != NO_SIDE) revert InvalidWinner(winnerSide);
             winner = winnerSide;
+            rated = true;
         }
         _reported[matchKey] = true;
         _players[a].matches++;
         _players[b].matches++;
-        if (winner != NO_SIDE) {
-            (address w, address l) = winner == 0 ? (a, b) : (b, a);
-            _update(w, l);
+        // A forfeit or a cancel counts as played but moves no rating.
+        if (rated) {
+            if (winner == NO_SIDE) {
+                _draw(a, b);
+            } else {
+                (address w, address l) = winner == 0 ? (a, b) : (b, a);
+                _update(w, l);
+            }
         }
         emit Reported(matchKey, a, b, winner, onChain);
     }
@@ -303,6 +321,25 @@ contract PrivateLadder is ZamaEthereumConfig, Ownable2Step {
         _setTier(loser);
     }
 
+    /// @dev A draw: the higher-rated player gives min(STEP_DRAW, gap / 16) to the lower-rated one.
+    ///      Which of the two is higher stays encrypted (two selects, no branch). The shift is at most a
+    ///      sixteenth of the gap, so the ratings move toward each other without crossing: the new values
+    ///      stay within [lo, hi], already inside FLOOR .. CEILING, and no clamp can be hit.
+    function _draw(address a, address b) private {
+        euint16 ra = _ratings[a];
+        euint16 rb = _ratings[b];
+        euint16 hi = FHE.max(ra, rb);
+        euint16 lo = FHE.min(ra, rb);
+        euint16 shift = FHE.min(FHE.shr(FHE.sub(hi, lo), DRAW_SHIFT_BITS), STEP_DRAW);
+        euint16 newHi = FHE.sub(hi, shift);
+        euint16 newLo = FHE.add(lo, shift);
+        ebool aHigher = FHE.ge(ra, rb);
+        _store(a, FHE.select(aHigher, newHi, newLo));
+        _store(b, FHE.select(aHigher, newLo, newHi));
+        _setTier(a);
+        _setTier(b);
+    }
+
     /// @dev Stores a rating, readable by this contract and its player only.
     function _store(address player, euint16 rating) internal {
         FHE.allowThis(rating);
@@ -325,15 +362,16 @@ contract PrivateLadder is ZamaEthereumConfig, Ownable2Step {
         emit TierPending(player, euint8.unwrap(tier));
     }
 
-    /// @dev (true, winner) when SkirmMatch knows the match: its settled winner (seats must be a, b),
-    ///      or NO_SIDE when it was forfeited or cancelled; reverts while it is unsettled. (false, _) otherwise.
-    function _chainWinner(bytes32 matchKey, address a, address b) private view returns (bool onChain, uint8 winner) {
-        if (address(skirmMatch) == address(0)) return (false, NO_SIDE);
+    /// @dev (true, winner, true) when SkirmMatch settled the match: its winner (seats must be a, b),
+    ///      NO_SIDE for a draw. (true, NO_SIDE, false) when it was forfeited or cancelled: not rated.
+    ///      Reverts while it is unsettled. (false, _, _) when SkirmMatch does not know the match.
+    function _chainWinner(bytes32 matchKey, address a, address b) private view returns (bool onChain, uint8 winner, bool rated) {
+        if (address(skirmMatch) == address(0)) return (false, NO_SIDE, false);
         ISkirmMatchLadder.MatchInfo memory info = skirmMatch.getMatch(matchKey);
-        if (info.status == SM_NONE) return (false, NO_SIDE);
+        if (info.status == SM_NONE) return (false, NO_SIDE, false);
         if (info.players[0] != a || info.players[1] != b) revert WrongPlayers(matchKey);
-        if (info.status == SM_SETTLED) return (true, skirmMatch.settlement(matchKey).winner);
-        if (info.status == SM_FORFEITED || info.status == SM_CANCELLED) return (true, NO_SIDE);
+        if (info.status == SM_SETTLED) return (true, skirmMatch.settlement(matchKey).winner, true);
+        if (info.status == SM_FORFEITED || info.status == SM_CANCELLED) return (true, NO_SIDE, false);
         revert MatchNotSettled(matchKey);
     }
 }

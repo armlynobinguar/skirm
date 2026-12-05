@@ -6,9 +6,11 @@ import {
   LADDER_START_DITHER,
   LADDER_START_RATING,
   LADDER_START_TIER,
+  LADDER_STEP_DRAW,
   LADDER_STEPS,
   LADDER_TIERS,
   ladderBand,
+  ladderDraw,
   ladderTierIndex,
   ladderTierName,
   ladderUpdate,
@@ -46,6 +48,21 @@ describe('private ladder', () => {
     for (let gap = -400; gap <= 400; gap += 10) {
       const banded = LADDER_STEPS[ladderBand(1500 + gap, 1500)] + 1.5; // mean dither
       expect(Math.abs(banded - realEloGain(1500 + gap, 1500))).toBeLessThan(6);
+    }
+  });
+
+  it('moves a draw toward each other by min(STEP_DRAW, gap / 16), never crossing', () => {
+    expect(ladderDraw(1400, 1400)).toEqual({ a: 1400, b: 1400, shift: 0 });
+    expect(ladderDraw(1415, 1400)).toEqual({ a: 1415, b: 1400, shift: 0 });
+    expect(ladderDraw(1400, 1480)).toEqual({ a: 1405, b: 1475, shift: 5 });
+    expect(ladderDraw(1600, 1400)).toEqual({ a: 1592, b: 1408, shift: LADDER_STEP_DRAW });
+    expect(ladderDraw(LADDER_CEILING, LADDER_FLOOR)).toEqual({ a: LADDER_CEILING - LADDER_STEP_DRAW, b: LADDER_FLOOR + LADDER_STEP_DRAW, shift: LADDER_STEP_DRAW });
+  });
+
+  it('keeps the draw shift near the real Elo K * (E - 0.5) (K = 32)', () => {
+    for (let gap = 0; gap <= 400; gap += 10) {
+      const real = realEloGain(1500, 1500 + gap) - 16; // the favourite's loss in a draw: K * (E - 0.5)
+      expect(Math.abs(ladderDraw(1500 + gap, 1500).shift - real), `gap ${gap}`).toBeLessThan(gap <= 200 ? 2.5 : 6);
     }
   });
 });

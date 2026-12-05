@@ -37,13 +37,18 @@ export function opsTokenMatches(header: string | undefined, token: string): bool
 export class OpsController {
   constructor(@Inject(DEPS) private readonly deps: ApiDeps) {}
 
+  /** The wall clock, or the one tests set (deps.now), so the windows match what the repos stamped. */
+  private now(): number {
+    return (this.deps.now?.() ?? new Date()).getTime();
+  }
+
   @Get('stats')
   async stats(@Headers('authorization') authorization?: string) {
     const token = this.deps.config.OPS_TOKEN;
     if (!token) throw new ApiError(404, 'not_found', 'route not found');
     if (!opsTokenMatches(authorization, token)) throw new ApiError(401, 'unauthenticated', 'ops token required');
 
-    const now = Date.now();
+    const now = this.now();
     const midnight = Date.parse(`${utcDay(now)}T00:00:00Z`);
     const stats = await this.deps.repos.ops.stats({
       today: utcDay(now),
@@ -83,7 +88,7 @@ export class OpsController {
     if (!token) throw new ApiError(404, 'not_found', 'route not found');
     if (!opsTokenMatches(authorization, token)) throw new ApiError(401, 'unauthenticated', 'ops token required');
     const days = Math.min(365, Math.max(1, Number.parseInt(daysQ ?? '30', 10) || 30));
-    const samples = await this.deps.repos.ops.talkUsage(new Date(Date.now() - days * DAY_MS));
+    const samples = await this.deps.repos.ops.talkUsage(new Date(this.now() - days * DAY_MS));
     return { days, margin: 1.25, creditUsd: DEFAULTS.credits.priceUsd, ...v2Engine(this.deps.config), tiers: measureTalkRates(samples, { margin: 1.25 }) };
   }
 }

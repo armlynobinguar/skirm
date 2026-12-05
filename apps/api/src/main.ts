@@ -14,6 +14,7 @@ import {
   createDrip,
   createDropsReader,
   createZamaBadgeMinter,
+  createRentalsReader,
   createGasSponsor,
   createNearAdapters,
   createQueue,
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
   const drops = createDropsReader(process.env);
   // Achievement badges on Sepolia: only with ZAMA_ENABLED, SkirmBadges deployed and an operator key.
   const zamaBadges = createZamaBadgeMinter(process.env);
+  const sealedRentals = createRentalsReader(process.env);
   // Off unless ZAMA_ENABLED, ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS are set.
   const sponsor = createGasSponsor(process.env, console, new RedisSponsorCounters(queueRedis));
   const deps: ApiDeps = {
@@ -116,6 +118,8 @@ async function main(): Promise<void> {
     ...(drops ? { drops } : {}),
     // Soulbound achievement badges with an encrypted stat (SkirmBadges); else the NEAR badges above.
     ...(zamaBadges ? { zamaBadges } : {}),
+    // Agent rentals with sealed prices: only with ZAMA_ENABLED and AgentRentals deployed.
+    ...(sealedRentals ? { sealedRentals } : {}),
     // Gas-sponsored first transactions (EIP-7702): only once the delegate is deployed and a key is set.
     ...(sponsor ? { sponsor } : {}),
     benchmarkQueue,
