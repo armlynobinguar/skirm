@@ -11,7 +11,11 @@
 //   POST /zama/drip                              sends test ETH to the caller's linked address
 //   GET  /zama/drops                             the caller's earned drops already turned into items
 //   POST /zama/drops/:dropId/fulfil              grants the item for a drop the caller opened on chain
+//   GET  /zama/health                            ZamaServerHealth (public; cached 30 s)
 //
+// /zama/health is the server's view of the Zama network (the Sepolia RPC, the relayer, the KMS key
+// material and the operator account: ok or low, never the key) for the web's status chip. It answers
+// 404 `zama_disabled` unless ZAMA_ENABLED is on (deps.zamaHealth).
 // Auction routes answer 404 `auctions_disabled` unless ZAMA_ENABLED is on and SkillAuction is
 // deployed (deps.auctions); drop routes 404 `drops_disabled` unless CosmeticDrops is deployed
 // (deps.drops). The EVM link works either way.
@@ -71,6 +75,13 @@ export class ZamaController {
   private dropsReader(): DropsReader {
     if (!this.deps.drops) throw dropsDisabled();
     return this.deps.drops;
+  }
+
+  @Get('health')
+  @Public()
+  async health() {
+    if (!this.deps.zamaHealth) throw new ApiError(404, 'zama_disabled', 'Zama is not enabled on this server');
+    return this.deps.zamaHealth.report();
   }
 
   @Get('evm-link')
