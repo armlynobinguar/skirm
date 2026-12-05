@@ -18,7 +18,7 @@ export function SealedAuctions() {
   const auctions = q.data?.auctions.filter((a) => a.status === 'open' || Date.now() - Date.parse(a.endsAt) < 7 * 86_400_000) ?? [];
   if (!q.data || auctions.length === 0) return null;
   return (
-    <section className={s.section} aria-label="Sealed auctions" data-testid="zama-auctions">
+    <section className={s.section} aria-label="Sealed auctions" data-testid="zama-auctions" data-tour="sealed-auctions">
       <div className={s.head}>
         <h2 className={s.title}>Sealed auctions 🔒</h2>
         <span className="sk-kick">cSKIRM · Sepolia · FHE</span>

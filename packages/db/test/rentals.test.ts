@@ -102,3 +102,48 @@ describe("agents' own counters", () => {
     expect(b).toMatchObject({ matchesPlayed: 3, wins: 1, losses: 1, draws: 1 });
   });
 });
+
+describe('sealed (Zama) rental offers', () => {
+  const CONTRACT = '0x00000000000000000000000000000000000AbCdE';
+
+  it('registers a chain offer as the agent’s active offer, idempotently, at a hidden price', async () => {
+    const ctx = await setup();
+    const { ana, ben, anaAgent, benAgent } = await owners(ctx);
+    const r = ctx.repos.rentals;
+    const near = (await r.setOffer(ana.id, anaAgent.id, '1000'))!;
+    const sealed = await r.setSealedOffer({ ownerId: ana.id, agentId: anaAgent.id, contractAddress: CONTRACT, chainOfferId: '7' });
+    expect(sealed).toMatchObject({ priceYocto: '0', contractAddress: CONTRACT.toLowerCase(), chainOfferId: '7', active: true });
+    // It replaces the priced offer, and registering it again changes nothing.
+    expect((await r.getOffer(near.id))!.active).toBe(false);
+    expect((await r.setSealedOffer({ ownerId: ana.id, agentId: anaAgent.id, contractAddress: CONTRACT, chainOfferId: '7' })).id).toBe(sealed.id);
+    expect((await r.offerByChain(CONTRACT, '7'))!.id).toBe(sealed.id);
+    // Another agent or owner cannot claim the same chain offer; nobody registers another's agent.
+    await expect(r.setSealedOffer({ ownerId: ben.id, agentId: benAgent.id, contractAddress: CONTRACT, chainOfferId: '7' })).rejects.toMatchObject({
+      code: 'duplicate_offer',
+    });
+    await expect(r.setSealedOffer({ ownerId: ben.id, agentId: anaAgent.id, contractAddress: CONTRACT, chainOfferId: '8' })).rejects.toMatchObject({
+      code: 'not_found',
+    });
+  });
+
+  it('lists sealed offers apart from priced ones, and records a pass at price 0', async () => {
+    const ctx = await setup();
+    const { ana, ben, anaAgent, benAgent } = await owners(ctx);
+    const r = ctx.repos.rentals;
+    await r.setOffer(ben.id, benAgent.id, '100');
+    const sealed = await r.setSealedOffer({ ownerId: ana.id, agentId: anaAgent.id, contractAddress: CONTRACT, chainOfferId: '1' });
+    expect((await r.offers()).map((o) => o.agentId)).toEqual([benAgent.id]);
+    const listed = await r.offers({ sealedOn: CONTRACT, excludeOwner: ben.id });
+    expect(listed.map((o) => [o.agentId, o.chainOfferId, o.priceYocto])).toEqual([[anaAgent.id, '1', '0']]);
+    expect(await r.offers({ sealedOn: '0x0000000000000000000000000000000000000001' })).toEqual([]);
+
+    const pass = await r.record({ offerId: sealed.id, renterId: ben.id, priceYocto: '0', feeYocto: '0', ownerProceedsYocto: '0', txHash: 'zama-rental:x:1' });
+    expect(pass).toMatchObject({ agentId: anaAgent.id, renterId: ben.id, priceYocto: '0', matchId: null });
+    expect(await r.rentable(ben.id, [anaAgent.id])).toEqual([anaAgent.id]);
+    // A sealed rental adds nothing to the NEAR earn-back.
+    expect(await r.proceedsFor(ana.id)).toBe(0n);
+    // Ending the agent's offer ends the sealed one too.
+    await r.setOffer(ana.id, anaAgent.id, null);
+    expect((await r.getOffer(sealed.id))!.active).toBe(false);
+  });
+});

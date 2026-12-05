@@ -14,6 +14,7 @@ import {
   createDrip,
   createDropsReader,
   createZamaBadgeMinter,
+  createRentalsReader,
   createZamaHealthMonitor,
   createNearAdapters,
   createQueue,
@@ -64,6 +65,7 @@ async function main(): Promise<void> {
   const drops = createDropsReader(process.env);
   // Achievement badges on Sepolia: only with ZAMA_ENABLED, SkirmBadges deployed and an operator key.
   const zamaBadges = createZamaBadgeMinter(process.env);
+  const sealedRentals = createRentalsReader(process.env);
   const zamaHealth = createZamaHealthMonitor(process.env);
   const deps: ApiDeps = {
     config: {
@@ -115,6 +117,8 @@ async function main(): Promise<void> {
     ...(drops ? { drops } : {}),
     // Soulbound achievement badges with an encrypted stat (SkirmBadges); else the NEAR badges above.
     ...(zamaBadges ? { zamaBadges } : {}),
+    // Agent rentals with sealed prices: only with ZAMA_ENABLED and AgentRentals deployed.
+    ...(sealedRentals ? { sealedRentals } : {}),
     // Zama network health (GET /zama/health): only with ZAMA_ENABLED.
     ...(zamaHealth ? { zamaHealth } : {}),
     benchmarkQueue,
