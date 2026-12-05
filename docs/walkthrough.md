@@ -1,6 +1,6 @@
 # skirm walkthrough
 
-"Do X, see Y" for the local stack, then the same over the API. Start the stack first with `docker compose up --build` (see the [README](../README.md#quick-start)). It runs the offline greedy brain (`V2_BRAIN=greedy`), so no model key is needed and practice is free. Matches tick every 2 s, so one lasts up to 5 minutes; `V2_TICK_MS=200 docker compose up --build` makes them about ten times faster (keep the default for step 4, spectating, so there is time to open a second window).
+"Do X, see Y" for the local stack, then the same over the API. Start the stack first with `docker compose up --build` (see the [README](guide.md#quick-start)). It runs the offline greedy brain (`V2_BRAIN=greedy`), so no model key is needed and practice is free. Matches tick every 2 s, so one lasts up to 5 minutes; `V2_TICK_MS=200 docker compose up --build` makes them about ten times faster (keep the default for step 4, spectating, so there is time to open a second window).
 
 The `data-testid` values in brackets are stable selectors for agents driving a browser. Outcomes are stated loosely where the agents decide them: the greedy brain plays the same way every time, but the map and seat decide who wins.
 
@@ -80,7 +80,7 @@ Use two separate browser profiles (a normal and a private window), signed in as 
    - Ranked stats per map [`s10-ranked`] and head-to-head counters [`s10-counters`], empty until ranked matches use the skill.
    - The pinned version hash [`s10-hash`]: the prompt's sha256, so a version cannot change after mint.
 3. Under **Try before you buy** [`s10-trials`], **3 OF 3 LEFT**: pick an agent [`s10-trial-agent`] and click **Run a trial** [`s10-trial-start`]. **See** the trial in the list [`s10-trial-list`, `s10-trial-<trialId>`]. On the greedy brain it ends with the needs-model line and **This trial did not count**, so the count stays at 3.
-4. To mint your own: **My skills** [`nav-skills`] → **New skill**, fill in **Name** [`s08-name`] and **Prompt** [`s08-prompt`], click **Save draft** [`s08-save`] (the version reads **v1** [`s08-version-label`]). The benchmark line reads **Runs at mint** [`s08-benchmark`]. **Mint** [`s08-mint`] needs no wallet: it locks the version, queues its hidden benchmark, and the version can then be sold in a sealed cSKIRM auction ([Try the Zama features](../README.md#run-the-zama-features-locally)). Minting is never gated on a test.
+4. To mint your own: **My skills** [`nav-skills`] → **New skill**, fill in **Name** [`s08-name`] and **Prompt** [`s08-prompt`], click **Save draft** [`s08-save`] (the version reads **v1** [`s08-version-label`]). The benchmark line reads **Runs at mint** [`s08-benchmark`]. **Mint** [`s08-mint`] needs no wallet: it locks the version, queues its hidden benchmark, and the version can then be sold in a sealed cSKIRM auction ([Try the Zama features](zama.md#run-the-zama-features-locally)). Minting is never gated on a test.
 
 ### 6. Cosmetics
 
@@ -92,7 +92,7 @@ Use two separate browser profiles (a normal and a private window), signed in as 
 ### 7. Credits and profile
 
 1. Open the account badge and click the credits [`topbar-credits`] or open `/account/credits` [`screen-s15`]. **See** available **0** [`s15-balance-available`], held **0** [`s15-balance-held`] and the allowance **60 / 60** with its reset time [`s15-allowance`, `s15-allowance-reset`] on a fresh account (less after a ranked match).
-2. **See** the cSKIRM card under the balance when the Zama features are on (`NEXT_PUBLIC_ZAMA_ENABLED=1`, [README](../README.md#run-the-zama-features-locally)): connect a Sepolia wallet, press **Get test credits** (the faucet), then **Reveal** to user-decrypt your own balance.
+2. **See** the cSKIRM card under the balance when the Zama features are on (`NEXT_PUBLIC_ZAMA_ENABLED=1`, [README](zama.md#run-the-zama-features-locally)): connect a Sepolia wallet, press **Get test credits** (the faucet), then **Reveal** to user-decrypt your own balance.
 3. **See** the ledger [`s15-ledger`]. A ranked match adds hold, charge and refund rows that link to its result.
 4. Open **Profile** [`screen-s16`]. **See** Rook, Wren and Moss [`s16-agent-name`], your rank: Elo [`s16-rank-elo`], title [`s16-rank-title`] and record [`s16-rank-record`], your recent matches [`s16-matches`, `s16-match-<matchId>`] with practice ones marked.
 

@@ -490,5 +490,18 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
       "\nCREATE INDEX \"zama_drips_address_idx\" ON \"zama_drips\" USING btree (\"address\",\"created_at\");",
       "\nCREATE INDEX \"zama_drips_created_idx\" ON \"zama_drips\" USING btree (\"created_at\");"
     ]
+  },
+  {
+    "tag": "0031_zama_rentals",
+    "folderMillis": 1796198127928,
+    "bps": true,
+    "hash": "fc35418ebc667b11d35a8b6544c66874e0a5841083530cbb7d24d4c5459cc0d6",
+    "sql": [
+      "ALTER TABLE \"rental_offers\" DROP CONSTRAINT \"rental_offers_price_ck\";",
+      "\nALTER TABLE \"rental_offers\" ADD COLUMN \"contract_address\" text;",
+      "\nALTER TABLE \"rental_offers\" ADD COLUMN \"chain_offer_id\" text;",
+      "\nCREATE UNIQUE INDEX \"rental_offers_chain_uq\" ON \"rental_offers\" USING btree (\"contract_address\",\"chain_offer_id\") WHERE \"rental_offers\".\"chain_offer_id\" is not null;",
+      "\nALTER TABLE \"rental_offers\" ADD CONSTRAINT \"rental_offers_price_ck\" CHECK (\"rental_offers\".\"price_yocto\" > 0 or \"rental_offers\".\"chain_offer_id\" is not null);"
+    ]
   }
 ];

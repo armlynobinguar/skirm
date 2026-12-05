@@ -17,7 +17,7 @@ import { ShareValue } from '@/features/zama/disclosure/ShareValue';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
 import { useHideOnLock } from '@/features/zama/privacy/RevealSession';
 import type { AclApi } from '@/features/zama/disclosure/disclosure';
-import { ladderAddress, ladderApi, tierName, type LadderApi, type LadderRecord } from './ladder';
+import { ladderApi, tierLabel, type LadderApi, type MyLadder } from './ladder';
 
 export interface PrivateRatingProps {
   /** Tests: the ladder (default: PrivateLadder through the connected wallet). */
@@ -29,9 +29,10 @@ export interface PrivateRatingProps {
 type Busy = null | 'connect' | 'reveal' | 'join';
 
 export function PrivateRating({ api: injected, aclApi }: PrivateRatingProps) {
-  const address = ladderAddress();
+  // Null until PrivateLadder is deployed (ladderAddress() would throw; the card says so instead).
+  const address = zamaConfig.contracts.ladder ?? null;
   const [conn, setConn] = useState<EvmConnection | null>(null);
-  const [record, setRecord] = useState<LadderRecord | null>(null);
+  const [record, setRecord] = useState<MyLadder | null>(null);
   const [handle, setHandle] = useState<Hex | null>(null);
   const [revealed, setRevealed] = useState<bigint | null>(null);
   // Lock (or an account / chain switch) hides the revealed rating again.
@@ -46,7 +47,8 @@ export function PrivateRating({ api: injected, aclApi }: PrivateRatingProps) {
   const refresh = useCallback(
     async (c: EvmConnection) => {
       const api = apiFor(c.provider);
-      const [p, h] = await Promise.all([api.player(c.address), api.ratingOf(c.address)]);
+      const p = await api.me(c.address);
+      const h = p.ratingHandle;
       if (handleRef.current !== h) setRevealed(null);
       handleRef.current = h;
       setRecord(p);
@@ -164,7 +166,7 @@ export function PrivateRating({ api: injected, aclApi }: PrivateRatingProps) {
             <span className={s.amount} data-testid="zama-rating-value">
               {revealed === null ? <span className={s.sealed}>••••</span> : revealed.toString()}
             </span>
-            {record ? <span className={s.unit}>{tierName(record.tier)} (public)</span> : null}
+            {record ? <span className={s.unit}>{tierLabel(record.tier)} (public)</span> : null}
           </div>
           <p className={s.note}>
             Encrypted on chain. Only <span className={s.mono}>{shortAddress(conn.address)}</span> and anyone you share it with can decrypt it.

@@ -7,6 +7,7 @@ import type { Metadata, Viewport } from 'next';
 import type { ReactNode } from 'react';
 import { preconnect } from 'react-dom';
 import { Providers } from '@/components/Providers';
+import { JudgeTourSlot } from '@/features/zama/tour/JudgeTourSlot';
 import { config } from '@/lib/config';
 
 const TITLE = 'skirm: AI agent crew battles';
@@ -51,7 +52,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <body>
-        <Providers>{children}</Providers>
+        <Providers>
+          {children}
+          <JudgeTourSlot />
+        </Providers>
       </body>
     </html>
   );

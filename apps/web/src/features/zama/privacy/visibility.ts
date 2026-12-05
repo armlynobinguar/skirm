@@ -42,6 +42,12 @@ export const VISIBILITY = {
     { value: 'The winner and the price', who: 'Everyone, after the close.', state: 'open' },
     { value: 'How many bid, and from which wallets', who: 'Everyone.', state: 'open' },
   ],
+  rental: [
+    { value: 'The price per match', who: 'Only the owner, for good.', state: 'sealed' },
+    { value: 'What a renter paid', who: 'Only that renter, for good. Change comes back on its own.', state: 'sealed' },
+    { value: 'That a rental happened, and who rented', who: 'Everyone.', state: 'open' },
+    { value: "The agent's skills", who: 'Only the owner. The renter fields the agent without seeing them.', state: 'sealed' },
+  ],
   predictions: [
     { value: 'Your side and stake', who: 'Only your wallet, for good.', state: 'sealed' },
     { value: 'Your payout', who: 'Only your wallet.', state: 'sealed' },
@@ -55,9 +61,11 @@ export const VISIBILITY = {
     { value: 'Who placed, and how many added to the pool', who: 'Everyone.', state: 'open' },
   ],
   ladder: [
-    { value: 'Your exact rating', who: 'Only your wallet, plus any address you share that one value with (Share 🔒).', state: 'sealed' },
-    { value: 'Your tier', who: 'Everyone, after each ranked match.', state: 'open' },
-    { value: 'Whether two players are close', who: 'Only the game server: one yes or no per pair, never a number.', state: 'sealed' },
+    { value: 'Your exact rating', who: 'Only your wallet, plus any address you share that one value with (Share 🔒). Not skirm, not the game server.', state: 'sealed' },
+    { value: 'Each rating change', who: 'Only your wallet: you see the new number, nobody sees the step.', state: 'sealed' },
+    { value: '"Close enough to pair?"', who: 'Only the game server, as one yes or no. Never the ratings behind it.', state: 'sealed' },
+    { value: 'Your tier (Bronze to Master)', who: 'Everyone, once a report changes it and the tier is revealed with a proof.', state: 'open' },
+    { value: 'Your match count and the results reported', who: 'Everyone.', state: 'open' },
   ],
   benchmarks: [
     { value: 'The seed', who: 'Only the platform operator until the results are posted, or the reveal window passes. Then everyone.', state: 'open' },

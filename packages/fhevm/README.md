@@ -12,10 +12,12 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `FogSkirm` | Fog Skirm, a short two-player mode played fully on chain: scouts, traps, moves and a hidden seed vial stay ciphertexts; each round is resolved under FHE and only aggregate outcomes go public. See below. |
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
-| `SkirmBadges` | **Not deployed yet.** Soulbound achievement badges (ERC-721 that never moves, ERC-5192 `locked`): "player X earned badge Y" is public, the stat behind it (exact wins, streak, fastest goal) is an encrypted `euint32` only the holder can decrypt and may share with one other address. Minted by the operator (the api) once per player and badge. See below. |
+| `SkirmBadges` | Deployed at [`0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8`](https://sepolia.etherscan.io/address/0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8), not wired in yet. Soulbound achievement badges (ERC-721 that never moves, ERC-5192 `locked`): "player X earned badge Y" is public, the stat behind it (exact wins, streak, fastest goal) is an encrypted `euint32` only the holder can decrypt and may share with one other address. Minted by the operator (the api) once per player and badge. See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
-| `SeasonPrizes` (not deployed yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
-| `CosmeticDrops` (**not deployed yet**) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
+| `PrivateLadder` | An encrypted rating ladder: each player's exact rating is a ciphertext only the player can decrypt, a simplified Elo moves it under FHE, and only a coarse tier (Bronze .. Master) goes public with a KMS proof. See below. |
+| `SeasonPrizes` ([`0x5C2276fcc6415FA97ffa7222297dd907d91DdC82`](https://sepolia.etherscan.io/address/0x5C2276fcc6415FA97ffa7222297dd907d91DdC82), not wired in yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
+| `CosmeticDrops` ([`0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC`](https://sepolia.etherscan.io/address/0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC), not wired in yet) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
+| `AgentRentals` ([`0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca`](https://sepolia.etherscan.io/address/0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca), not wired in yet) | One-match agent rentals paid in cSKIRM with sealed prices: the owner's per-match price and the renter's payment stay ciphertexts; the contract checks `amount >= price` under FHE, pays the owner, refunds the change (or everything when short), and only "the rental happened" goes public. See below. |
 
 ## Setup
 
@@ -412,6 +414,67 @@ api refuses both). The auction moves the Exchange's ownership record; with the l
 on (`NEAR_ENABLED`), moving its skill token is left to a follow-up. An
 auction nobody finalizes stays in `Closing` (anyone can finalize; the seller has the incentive).
 
+## AgentRentals: agent rentals in cSKIRM with sealed prices
+
+**Deployed** at [`0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca`](https://sepolia.etherscan.io/address/0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca) (constructor `(cSKIRM, no treasury, 0 bps)`), deployed on Sepolia on 4 Dec 2026 but not yet recorded in `deployments/sepolia.json`, so the apps keep it off until it is (see [Deployed but not wired in yet](#deployed-but-not-wired-in-yet) below).
+
+A player can rent another player's agent for one match: the agent plays with its owner's skills,
+which the renter never sees (realtime withholds their plans). Here the price is sealed too: the owner
+posts an encrypted per-match price, the renter pays an encrypted amount, and neither number is ever
+public. Played from the agent editor ("Offer for rent 🔒") and the crew screen ("Rent 🔒 for one
+match") when `NEXT_PUBLIC_ZAMA_ENABLED=1` and NEAR is off.
+
+**Flow.**
+
+1. *Offer*: `postOffer(agentRef, encPrice, proof)`. `agentRef = keccak256("skirm-agent:<agentId>")`
+   (`agentRefPreimage` in `packages/shared/src/sealed-rental.ts`) ties the offer to one off-chain agent
+   without putting its name or skills on chain. The fee and the owner's share are computed from the
+   price under FHE right away, with the fee terms of that moment. The owner registers it with the api
+   (`POST /zama/rentals/offers`), which checks the `OfferPosted` event: its owner is the caller's linked
+   EVM address and its agent reference is an agent the caller owns.
+2. *Rent*: `rent(offerId, encAmount, proof)`, after making AgentRentals a cSKIRM operator once. The
+   contract pulls the amount (a short balance moves 0, as everywhere in ERC-7984), then, branch-free:
+   `ok = transferred >= price`; the owner gets `ok ? price - fee : 0`, the treasury `ok ? fee : 0`, and
+   the renter `ok ? transferred - price : transferred` back, all in the same transaction. Exact pay
+   refunds 0, overpay refunds the change, underpay refunds everything. `ok` is made publicly
+   decryptable (`RentRequested(passId, offerId, renter, okHandle)`).
+3. *Confirm* (anyone; the renter's tab does it): `confirm(passId, clear, proof)` checks the KMS proof
+   and emits `Rented(passId, offerId, renter)` or `RentRefused(...)`.
+4. *Pass*: the renter's tab sends the confirm transaction hash to the api
+   (`POST /zama/rentals/passes { txHash }`). The api reads the receipt from Sepolia, takes the `Rented`
+   events this contract emitted for the caller's linked address, checks the pass with `getPass` and
+   records a one-match pass in the existing `rentals` table, keyed by the contract and pass id so a
+   retry never grants twice. The pass is used up like any other (a void match keeps it).
+5. *Withdraw*: `withdrawOffer(offerId)`, the owner only. Rentals already paid still confirm.
+
+**What stays hidden, from whom.**
+
+| Value | Who can decrypt it |
+| --- | --- |
+| The price per match | The owner only, for good |
+| What a renter sent | That renter only, for good |
+| What the owner was paid, the change refunded | Each through its own cSKIRM balance |
+| Whether the payment covered the price | Everyone, after `confirm` (one bit: a rental either happens or not) |
+| Who rented which offer, and the pass id | Everyone (`Rented`) |
+| How many rentals an offer had | Everyone (`getOffer(id).rentals`) |
+
+**Why FHE.** On a transparent chain every rental shows its price, so owners undercut each other to
+the last unit and every renter's spending is public. Here the price is a ciphertext the contract
+compares against, and the only thing that becomes public is that a rental happened.
+
+**Gas and HCU** (FHEVM mock, `npx hardhat test test/AgentRentals.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `postOffer` (with a fee: 128-bit multiply and divide) | 423,346 | 2,083,096 | 2,083,064 |
+| `rent` (pull, compare, three transfers) | 1,498,056 | 2,823,256 | 1,217,000 |
+| `confirm` | 96,370 | 0 | 0 |
+
+**Known limits.** An owner can post an encrypted price of 0 (the UI refuses it; the contract cannot
+check without opening the price). An offer withdrawn on chain but not through the api stays listed
+until its next rental attempt reverts. A rental nobody confirms keeps the renter's change paid back
+already, but grants no pass until someone sends `confirm`.
+
 ## BenchmarkSeeds: hidden benchmark seeds drawn on chain
 
 Every minted skill version plays a hidden gauntlet of 6 matches; the seed decides each match's map
@@ -581,7 +644,9 @@ senders. Payouts round down, and the remainder stays in the contract for good (s
 operator (and by the UI). On chain only `closesAt` is enforced, which is why it is set tight around
 the close tick.
 
-## SeasonPrizes: confidential season prizes (not deployed yet)
+## SeasonPrizes: confidential season prizes
+
+**Deployed** at [`0x5C2276fcc6415FA97ffa7222297dd907d91DdC82`](https://sepolia.etherscan.io/address/0x5C2276fcc6415FA97ffa7222297dd907d91DdC82) (constructor `(cSKIRM, operator 0xBF0e…5c6D, the default split)`), deployed on Sepolia on 4 Dec 2026 but not yet recorded in `deployments/sepolia.json`, so the apps keep it off until it is (see [Deployed but not wired in yet](#deployed-but-not-wired-in-yet) below).
 
 With NEAR off the season leaderboards lost their prize pool. SeasonPrizes brings it back in cSKIRM,
 confidentially. The worker drives the payout (`apps/worker/src/season-prizes.ts`,
@@ -671,7 +736,44 @@ rating, the balance and your own bid) sends the grant and gives a `/zama/viewer?
 recipient opens it, connects that wallet and decrypts the value. Any other wallet sees "Not shared
 with this wallet".
 
-## CosmeticDrops: earned drops, rarity sealed until you open it (not deployed yet)
+## PrivateLadder: draws
+
+> **Draw adjustment: in code, needs redeploy; the live contract ignores draws.** The PrivateLadder on
+> Sepolia (`0xD87047D0…E841`) predates it: a reported draw counts as a match and moves no rating.
+> The ABI only gains two constants (`STEP_DRAW`, `DRAW_SHIFT_BITS`), so the web and the servers work
+> with either contract. Redeploying (`DEPLOY_CONTRACTS=PrivateLadder`) starts a fresh ladder: every
+> player registers again and starts from a new dithered rating.
+
+Real Elo moves a draw's favourite down and the underdog up by K × (E − 0.5). Under FHE the
+higher-rated player gives `min(STEP_DRAW, gap / 16)` points (STEP_DRAW = 8) to the lower-rated one:
+`gap / 16` is a shift right, it stays within 2.5 points of the real Elo change up to a gap of 200,
+and the cap binds from a gap of 128. Which player is higher stays encrypted: `FHE.max`/`FHE.min`
+give the two ratings in order and two `FHE.select`s write them back, with no branch on a ciphertext.
+Players within 16 points (equal ones included) keep their ratings. The shift is at most a sixteenth
+of the gap, so the two ratings move toward each other without crossing and stay inside FLOOR ..
+CEILING. Both tiers are recomputed and opened for `revealTier`, as after a win. A forfeited or
+cancelled sealed match counts as played but is not a draw and moves no rating; a sealed match
+settled with `NO_SIDE` is a draw. The same rule in plain TypeScript is `ladderDraw` in
+`packages/shared/src/private-ladder.ts`.
+
+**Gas and HCU** (FHEVM mock, worst case in the suite; `npx hardhat test test/PrivateLadder.ts`
+prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `register` | 157,890 | 116,000 | 116,000 |
+| `report` (win/loss) | 800,060 | 2,346,416 | 1,118,032 |
+| `report` (draw) | 710,115 | 2,138,320 | 914,032 |
+| `report` (draw, from SkirmMatch) | 731,013 | 2,138,320 | 914,032 |
+| `revealTier` | 93,996 | 0 | 0 |
+| `isCloseMatch` | 173,501 | 442,000 | 297,000 |
+
+A draw costs a little less than a win (no encrypted dither, one fewer band compare) and stays well
+under the per-transaction limits (20M global HCU, 5M depth).
+
+## CosmeticDrops: earned drops, rarity sealed until you open it
+
+**Deployed** at [`0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC`](https://sepolia.etherscan.io/address/0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC) (operator 0xBF0e…5c6D), deployed on Sepolia on 4 Dec 2026 but not yet recorded in `deployments/sepolia.json`, so the apps keep it off until it is (see [Deployed but not wired in yet](#deployed-but-not-wired-in-yet) below).
 
 **Goal.** Reward play with a cosmetic whose rarity nobody can pick or know in advance, skirm
 included, and let the player decide whether it ever goes public. A drop is **earned** (every 5th
@@ -716,9 +818,11 @@ granted is public (the transaction), just not what is in it.
 
 ## SkirmBadges: soulbound achievement badges with an encrypted stat
 
-**Not deployed yet**: the address in `generated/index.ts` is `null` until someone runs
-`DEPLOY_CONTRACTS=SkirmBadges npm run deploy:sepolia -w @skirm/fhevm`; until then the api and the
-web keep the old behaviour.
+**Deployed** at [`0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8`](https://sepolia.etherscan.io/address/0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8), but the address in `generated/index.ts` is still `null`: until
+it is recorded in `deployments/sepolia.json` and `generated/index.ts` (or `ZAMA_BADGES_ADDRESS` is set) the api and the
+web keep the old behaviour. Its operator is the shared operator `0xBF0e…5c6D`, not a separate badges
+account, so either give the api that key (and accept that it can race realtime for a nonce) or
+deploy a new SkirmBadges with `BADGES_OPERATOR` set to a dedicated account before turning badges on.
 
 skirm's achievements (`ACHIEVEMENTS` in `packages/shared/src/quests.ts`: first win, 25 wins, a
 7-day streak, a goal before 2:00, ...) used to be minted as soulbound tokens on a NEAR contract. On
@@ -790,7 +894,7 @@ an already deployed token, `DEPLOY_CONTRACTS=FogSkirm` to add Fog Skirm, which t
 arguments, `DEPLOY_CONTRACTS=SkillAuction` to add the sealed skill auctions, or
 `DEPLOY_CONTRACTS=BenchmarkSeeds` to add the on-chain benchmark seeds, or
 `DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions, or `DEPLOY_CONTRACTS=SkirmBadges`
-to add the achievement badges, not deployed yet), records them in
+to add the achievement badges), records them in
 `deployments/sepolia.json` (address, tx, block, constructor args; merged with what is already
 there) and regenerates `generated/index.ts`. Commit both files so the web and realtime pick up the
 addresses.
@@ -822,18 +926,18 @@ none: every market then takes the operator's result), `PREDICTIONS_OPERATOR` (de
 it with `ZAMA_ENABLED=1` and the key set; `ZAMA_PREDICTIONS_ADDRESS` /
 `NEXT_PUBLIC_ZAMA_PREDICTIONS_ADDRESS` override the address.
 
-CosmeticDrops is **not deployed yet**. Deploy it with `DEPLOY_CONTRACTS=CosmeticDrops`; its
+CosmeticDrops is deployed but not recorded yet (see below). It is added with `DEPLOY_CONTRACTS=CosmeticDrops`; its
 constructor is `(operator)`: `DROPS_OPERATOR` (default `MATCH_OPERATOR`, else the deployer; realtime
 grants with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`). Realtime grants drops with
 `ZAMA_ENABLED=1` and the key set; the api reads claimed drops with `ZAMA_ENABLED=1`.
 `ZAMA_DROPS_ADDRESS` / `NEXT_PUBLIC_ZAMA_DROPS_ADDRESS` override the address.
 
-SeasonPrizes (not deployed yet) has the constructor `(credits, operator, splits)`: the same
+SeasonPrizes (deployed, not recorded yet) has the constructor `(credits, operator, splits)`: the same
 `CREDITS_ADDRESS`, `PRIZES_OPERATOR` (default `MATCH_OPERATOR`, else the deployer; the worker signs
 with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`) and `SEASON_PRIZE_SPLITS` (basis points per
 place, best first, 1..10 places summing to at most 10000; default
 `3000,2000,1500,500,500,500,500,500,500,500`). Add it with `DEPLOY_CONTRACTS=SeasonPrizes`. Until it
-is deployed `generated/index.ts` lists it as `null` and the worker and web leave season prizes off.
+is recorded `generated/index.ts` lists it as `null` and the worker and web leave season prizes off.
 The worker pays out with `ZAMA_ENABLED=1` and the key set; `ZAMA_PRIZES_ADDRESS` /
 `NEXT_PUBLIC_ZAMA_PRIZES_ADDRESS` override the address.
 
@@ -842,9 +946,12 @@ deployer). The api mints with that account's key as `ZAMA_BADGES_OPERATOR_PRIVAT
 `ZAMA_OPERATOR_PRIVATE_KEY`). A separate badges account is recommended: the api is its own process,
 and the operator queue only orders sends within one process, so sharing realtime's key can make two
 transactions race for a nonce. `ZAMA_BADGES_ADDRESS` / `NEXT_PUBLIC_ZAMA_BADGES_ADDRESS` override the
-address. **Not deployed yet.**
+address. Deployed with the shared operator, not recorded yet (see below).
 
-To verify:
+AgentRentals is deployed but not recorded yet (see below); it is added with `DEPLOY_CONTRACTS=AgentRentals`. Its constructor
+is `(credits, treasury, feeBps)`: the same `CREDITS_ADDRESS` and `TREASURY`, and `RENTAL_FEE_BPS` (fee
+on the sealed price, at most 1000; default 0). The api reads it with `ZAMA_ENABLED=1`
+(`/zama/rentals`); `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS` override the address. To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -855,9 +962,28 @@ npx hardhat verify --network sepolia <benchmarkSeedsAddress> <operator> <revealW
 npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matchAddress> <operator> <treasury> <feeBps>
 npx hardhat verify --network sepolia <dropsAddress> <operator>
 npx hardhat verify --network sepolia <badgesAddress> <operator>
+npx hardhat verify --network sepolia <rentalsAddress> <creditsAddress> <treasury> <feeBps>
 ```
 
 (`scripts/verify-sources.ts` publishes every recorded contract, SeasonPrizes included, on Sourcify.)
+
+### Deployed but not wired in yet
+
+These four were deployed on Sepolia on 4 Dec 2026 (blocks 12266644 to 12266647) from origin/main's
+sources with `scripts/deploy.ts`' constructor arguments, but are **not** in `deployments/sepolia.json`
+or `generated/index.ts`, so every app still sees them as `null`:
+
+| Contract | Address | Constructor |
+| --- | --- | --- |
+| `CosmeticDrops` | [`0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC`](https://sepolia.etherscan.io/address/0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC) | `(0xBF0e6e7E330Df6e5a8043E793F64c31415B15c6D)` |
+| `SeasonPrizes` | [`0x5C2276fcc6415FA97ffa7222297dd907d91DdC82`](https://sepolia.etherscan.io/address/0x5C2276fcc6415FA97ffa7222297dd907d91DdC82) | `(0x15d81dFa6db62CF489EaC3f2e2d72854c86b3376, 0xBF0e6e7E330Df6e5a8043E793F64c31415B15c6D, [3000,2000,1500,500,500,500,500,500,500,500])` |
+| `SkirmBadges` | [`0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8`](https://sepolia.etherscan.io/address/0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8) | `(0xBF0e6e7E330Df6e5a8043E793F64c31415B15c6D)` |
+| `AgentRentals` | [`0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca`](https://sepolia.etherscan.io/address/0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca) | `(0x15d81dFa6db62CF489EaC3f2e2d72854c86b3376, 0x0000000000000000000000000000000000000000, 0)` |
+
+To turn one on, add its entry to `deployments/sepolia.json`, run `npm run export -w @skirm/fhevm` to
+regenerate `generated/index.ts`, commit both and redeploy (or set the `ZAMA_*_ADDRESS` /
+`NEXT_PUBLIC_ZAMA_*_ADDRESS` override). All four are source-verified on Sourcify (full match, creation and runtime) and on Etherscan;
+`scripts/verify-sources.ts` reports them as already verified once they are recorded.
 
 ## Address + ABI export
 

@@ -29,12 +29,12 @@ const conn = { address: ME, chainId: 11155111, signer: {}, provider: {}, eip1193
 function fakeLadder(joined: boolean) {
   const state = { joined };
   const api: LadderApi = {
-    player: vi.fn(async () => ({ registered: state.joined, tier: 1 })),
-    ratingOf: vi.fn(async () => (state.joined ? HANDLE : ZERO)),
+    me: vi.fn(async () => ({ registered: state.joined, tier: 1, tierPending: false, matches: 0, ratingHandle: state.joined ? HANDLE : ZERO, tierHandle: ZERO })),
     register: vi.fn(async () => {
       state.joined = true;
       return '0xtx';
     }),
+    revealTier: vi.fn(async () => '0xtx'),
   };
   return api;
 }
