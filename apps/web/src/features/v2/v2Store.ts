@@ -16,7 +16,7 @@ import type { PlayerTier } from '@skirm/shared';
 import { useEffect, useSyncExternalStore } from 'react';
 import { emotesOf, pendingBluffs, type EmoteKind } from '@/features/arena/emotes';
 import type { Realtime } from '@/lib/realtime/client';
-import type { Difficulty, FrameAgent, MatchResult, TalkTier, Team, V2Debrief, V2DraftBan, V2DraftSkill, V2EndReason, V2Frame, WsServerMessage } from '@/lib/realtime/protocol';
+import type { Difficulty, FrameAgent, MatchResult, TalkTier, Team, V2Debrief, V2DraftBan, V2DraftSkill, V2EndReason, V2SealedDraftInfo, V2Frame, WsServerMessage } from '@/lib/realtime/protocol';
 import { useRealtime } from '@/lib/services';
 
 export interface V2QueuedAgent {
@@ -43,6 +43,8 @@ export interface V2DraftView {
   bans: V2DraftBan[];
   /** The last step has been played (v2_draft with no turn). */
   done: boolean;
+  /** A sealed draft (Zama): both crews ban at once, and `by` is when its window ends. Absent: bans in turns. */
+  sealed?: V2SealedDraftInfo;
 }
 
 export interface V2CommsLine {
@@ -188,7 +190,16 @@ export function reduceV2(prev: V2MatchView | undefined, m: WsServerMessage, now:
       return {
         ...prev,
         phase: prev.phase === 'found' ? 'draft' : prev.phase,
-        draft: { turn: m.turn, step: m.step, steps: m.steps, by: m.turn ? now + m.stepMs : null, pool: m.pool, bans: m.bans, done: m.turn === null && m.bans.length >= m.steps },
+        draft: {
+          turn: m.turn,
+          step: m.step,
+          steps: m.steps,
+          by: m.turn || (m.sealed && m.stepMs) ? now + m.stepMs : null,
+          pool: m.pool,
+          bans: m.bans,
+          done: m.turn === null && m.bans.length >= m.steps,
+          ...(m.sealed ? { sealed: m.sealed } : {}),
+        },
       };
     case 'v2_lockin':
       return {

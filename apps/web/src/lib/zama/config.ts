@@ -34,6 +34,8 @@ export interface ZamaConfig {
     badges?: HexAddress | null;
     /** AgentRentals: one-match agent rentals in cSKIRM with sealed prices (not deployed yet). */
     rentals?: HexAddress | null;
+    /** SealedDraft: simultaneous encrypted draft bans (not deployed yet: null until it is, or the env override). */
+    draft?: HexAddress | null;
   };
 }
 
@@ -64,5 +66,6 @@ export const zamaConfig: ZamaConfig = {
     drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
     badges: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BADGES_ADDRESS) ?? sepolia.contracts.SkirmBadges,
     rentals: parseAddress(process.env.NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS) ?? sepolia.contracts.AgentRentals,
+    draft: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS) ?? sepolia.contracts.SealedDraft ?? null,
   },
 };
