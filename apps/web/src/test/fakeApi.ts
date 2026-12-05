@@ -17,6 +17,8 @@ const METHODS: (keyof ApiClient)[] = [
   'me',
   'unlinkNear',
   'exportMe',
+  'secretMission',
+  'claimSecretMission',
   'deleteMe',
   'earnBack',
   'myMatches',
