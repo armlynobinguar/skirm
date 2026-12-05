@@ -75,6 +75,13 @@ export const VISIBILITY = {
     { value: 'That you earned a drop, and when', who: 'Everyone (the grant transaction).', state: 'open' },
     { value: 'The rarity of an opened drop', who: 'Everyone, with a proof.', state: 'open' },
   ],
+  tournament: [
+    { value: 'The bracket seed', who: 'Nobody until the last seat is taken, not even skirm. Then everyone, with a KMS proof.', state: 'open' },
+    { value: 'Your entry transfer', who: 'Only your wallet. Whether it arrived in full is public once the seed is revealed.', state: 'sealed' },
+    { value: 'The prize pool', who: 'Only the contract (it is the fee times the paid seats).', state: 'sealed' },
+    { value: 'Your prize', who: 'Only your wallet.', state: 'sealed' },
+    { value: 'Entrants, bracket and results', who: 'Everyone.', state: 'open' },
+  ],
 } as const satisfies Record<string, readonly VisibilityRow[]>;
 
 export type VisibilityTopic = keyof typeof VISIBILITY;

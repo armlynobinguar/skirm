@@ -155,4 +155,23 @@ describe('tournament bracket', () => {
     expect(api.joinTournament).toHaveBeenCalledWith('trn_1');
     expect(await screen.findByTestId('t-leave')).toBeInTheDocument();
   });
+
+  it('shows a sealed tournament’s cSKIRM entry and takes no off-chain join or leave', async () => {
+    const sealed: TournamentDetail = {
+      ...T,
+      status: 'open',
+      entrants: 3,
+      prizePool: 0,
+      sealed: true,
+      entryFee: 25,
+      matches: [],
+      entries: T.entries.slice(0, 3).map((e) => ({ ...e, seed: null, elo: null, place: null })),
+      you: { joined: true, creator: false, place: null, prize: 0, lobbyId: null },
+    };
+    renderWithProviders(<TournamentScreen id="trn_1" />, { handle: 'ada', api: { tournament: async () => sealed } });
+    expect(await screen.findByTestId('t-sealed-prizes')).toHaveTextContent('Entry 25 cSKIRM each');
+    expect(screen.getByText(/drawn on Sepolia from an FHE-random seed/)).toBeInTheDocument();
+    expect(screen.queryByTestId('t-join-btn')).toBeNull();
+    expect(screen.queryByTestId('t-leave')).toBeNull();
+  });
 });

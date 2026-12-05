@@ -503,5 +503,20 @@ export const MIGRATIONS: readonly EmbeddedMigration[] = [
       "\nCREATE UNIQUE INDEX \"rental_offers_chain_uq\" ON \"rental_offers\" USING btree (\"contract_address\",\"chain_offer_id\") WHERE \"rental_offers\".\"chain_offer_id\" is not null;",
       "\nALTER TABLE \"rental_offers\" ADD CONSTRAINT \"rental_offers_price_ck\" CHECK (\"rental_offers\".\"price_yocto\" > 0 or \"rental_offers\".\"chain_offer_id\" is not null);"
     ]
+  },
+  {
+    "tag": "0032_sealed_tournaments",
+    "folderMillis": 1796284527928,
+    "bps": true,
+    "hash": "9198a963ac965625b1dbc25be3536494eea1665749c045ee40be132a4acdca57",
+    "sql": [
+      "ALTER TABLE \"tournament_entries\" ADD COLUMN \"evm_address\" text;",
+      "\nALTER TABLE \"tournament_entries\" ADD COLUMN \"paid\" boolean;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"sealed\" boolean DEFAULT false NOT NULL;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"entry_fee\" integer DEFAULT 0 NOT NULL;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"chain_seed\" text;",
+      "\nALTER TABLE \"tournaments\" ADD COLUMN \"chain_seed_tx\" text;",
+      "\nALTER TABLE \"tournaments\" ADD CONSTRAINT \"tournaments_entry_fee_ck\" CHECK (\"tournaments\".\"entry_fee\" >= 0);"
+    ]
   }
 ];
