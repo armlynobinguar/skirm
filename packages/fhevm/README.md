@@ -18,6 +18,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SeasonPrizes` ([`0x5C2276fcc6415FA97ffa7222297dd907d91DdC82`](https://sepolia.etherscan.io/address/0x5C2276fcc6415FA97ffa7222297dd907d91DdC82), not wired in yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
 | `CosmeticDrops` ([`0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC`](https://sepolia.etherscan.io/address/0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC), not wired in yet) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
 | `AgentRentals` ([`0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca`](https://sepolia.etherscan.io/address/0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca), not wired in yet) | One-match agent rentals paid in cSKIRM with sealed prices: the owner's per-match price and the renter's payment stay ciphertexts; the contract checks `amount >= price` under FHE, pays the owner, refunds the change (or everything when short), and only "the rental happened" goes public. See below. |
+| `SealedPolls` | **Not deployed yet.** Sealed community votes ("Skill of the week"): each ballot is an encrypted option index, every tally is updated under FHE without a branch, and only the totals are opened at the close, with a KMS proof. See below. |
 
 ## Setup
 
@@ -852,6 +853,86 @@ the stat", a user decryption by the holder's wallet.
 must be (the achievement's target). Badges go to the address linked at mint time; a player who links a
 new address keeps the old badges there. Granting a viewer cannot be undone.
 
+## SealedPolls: sealed community votes (not deployed yet)
+
+Every ISO week the community votes for the "Skill of the week" among the Exchange's top skills. On a
+transparent chain every ballot is in the calldata, so the running count is public from the first
+vote: late voters pile onto the leader, and anyone paying for votes can check that they were cast.
+Here a ballot is an encrypted option index and the running tallies are ciphertexts, so there is no
+crowd to follow and no vote to prove. Only the final totals are ever decrypted, after the week ends,
+with a proof. The web has the "Community vote 🔒" panel on the Exchange tab (apps/web
+`src/features/zama/polls`, behind `NEXT_PUBLIC_ZAMA_ENABLED` and a deployed SealedPolls); the worker
+opens and closes the weekly poll (`apps/worker/src/poll-processor.ts`,
+`packages/server/src/zama/sealed-polls.ts`).
+
+**Flow.**
+
+1. *Create* (operator or owner): `createPoll(pollId, title, labels, endTime, allowlistOnly)` with 2 to
+   8 public labels (at most 32 bytes each) and an end time at most 30 days away. `pollId =
+   keccak256("skirm-poll:skill-of-the-week:<ISO week>")` (`pollIdPreimage` in
+   `packages/shared/src/sealed-polls.ts`), so the worker's weekly job can't open a second poll for a
+   week. Each tally starts as an encrypted 0 only the contract can read.
+2. *Vote*: `vote(pollId, encChoice, proof)`, an `externalEuint8` option index encrypted in the
+   voter's tab. For every option `i`: `tally_i += asEuint32(choice == i)`. Every vote touches every
+   tally the same way and nothing branches on the choice, so neither the transaction nor the tallies
+   say what it was. An index that matches no option is a blank ballot (counted in `voters` only; the
+   web never sends one). The voter gets ACL on its ballot.
+3. *Change* (optional, until the end): a second `vote` first takes the old ballot off under FHE
+   (`tally_i -= asEuint32(old == i)`), then adds the new one. `voters` counts addresses, not
+   transactions.
+4. *Close* (anyone, from `endTime`): the tallies become publicly decryptable. A poll nobody voted in
+   is finalized at once with zero totals.
+5. *Finalize* (anyone): `finalize(pollId, clear, proof)` checks the relayer's KMS proof with
+   `FHE.checkSignatures` and stores the totals (`getPoll(pollId).results`, `PollFinalized`). A forged
+   total reverts. The worker sends close and finalize on its next passes; the panel's "Publish the
+   totals" lets any viewer do it.
+
+Events: `PollCreated`, `Voted` (voter, count, whether it was a change; never the choice),
+`PollClosed`, `PollFinalized`, `AllowlistSet`, `OperatorSet`.
+
+**Eligibility: anyone, or an allowlist.** A poll is open to any address, or (`allowlistOnly`) to the
+addresses the operator passes to `setAllowlist`. The weekly poll is open to anyone: it is a
+community pick, not governance, so one address one vote is enough. A cSKIRM-balance rule was left
+out on purpose. The contract has no ACL on a holder's balance handle (ERC-7984 grants it to the
+holder and the token only), so each voter would first have to grant it with an extra ACL
+transaction, again after every transfer changes the handle; and anyone can claim the faucet, so a
+balance would not keep sybils out anyway.
+
+**What stays hidden, from whom.**
+
+| Value | Who can decrypt it |
+| --- | --- |
+| A ballot (and every earlier ballot of a voter who changed it) | That voter only, before and after the close |
+| The running tallies | Nobody while the vote is open (only the contract's ACL) |
+| The totals | Everyone, after `finalize` (KMS-verified) |
+| How many voted, which addresses voted, who changed a vote | Everyone (transaction senders) |
+
+Tested on the mock: a stranger, the operator and the owner can't decrypt a ballot, before or after
+the totals are public; the tallies can't be decrypted while the vote is open; the totals of 15
+voters (8 options, with changes and a blank) equal the plaintext count (`pollTally`).
+
+**Gas and HCU** (FHEVM mock, worst case in the suite; `npx hardhat test test/SealedPolls.ts` prints
+them; HCU limits per tx on the coprocessor: 20,000,000 total, 5,000,000 sequential depth):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `createPoll` (8 options) | 594,565 | 256 | 32 |
+| `vote`, first (3 options) | 393,772 | 540,096 | 180,032 |
+| `vote`, first (8 options) | 714,499 | 1,440,256 | 180,032 |
+| `vote`, a change (8 options) | 944,135 | 2,880,512 | 305,032 |
+| `close` | 296,810 | 0 | 0 |
+| `finalize` (checks the KMS proof) | 173,129 | 0 | 0 |
+
+A vote costs 180,000 HCU per option (an `eq`, a cast and an `add`), twice that for a change, and
+the depth does not grow with the options (they run in parallel). The worst case, changing a vote on
+an 8-option poll, is about 14% of the per-transaction HCU budget and 6% of the depth budget. The
+suite asserts both limits.
+
+**Known limits.** Which addresses voted is public (they sent the transactions), and a single person
+can vote from several addresses on an open poll. Poll ids are predictable, but only the operator or
+the owner can create one. A poll nobody closes stays open past its end (anyone can close it; the
+worker does). The labels are the skill names at the time the poll opened.
+
 ## Deploy to Sepolia
 
 ```bash
@@ -863,8 +944,9 @@ This deploys `ConfidentialSkirmCredits`, `SkirmMatch`, `FogSkirm`, `SkillAuction
 an already deployed token, `DEPLOY_CONTRACTS=FogSkirm` to add Fog Skirm, which takes no constructor
 arguments, `DEPLOY_CONTRACTS=SkillAuction` to add the sealed skill auctions, or
 `DEPLOY_CONTRACTS=BenchmarkSeeds` to add the on-chain benchmark seeds, or
-`DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions, or `DEPLOY_CONTRACTS=SkirmBadges`
-to add the achievement badges), records them in
+`DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions, `DEPLOY_CONTRACTS=SkirmBadges`
+to add the achievement badges, or `DEPLOY_CONTRACTS=SealedPolls` to add sealed
+community votes, which is not deployed yet), records them in
 `deployments/sepolia.json` (address, tx, block, constructor args; merged with what is already
 there) and regenerates `generated/index.ts`. Commit both files so the web and realtime pick up the
 addresses.
@@ -921,7 +1003,16 @@ address. Deployed with the shared operator, not recorded yet (see below).
 AgentRentals is deployed but not recorded yet (see below); it is added with `DEPLOY_CONTRACTS=AgentRentals`. Its constructor
 is `(credits, treasury, feeBps)`: the same `CREDITS_ADDRESS` and `TREASURY`, and `RENTAL_FEE_BPS` (fee
 on the sealed price, at most 1000; default 0). The api reads it with `ZAMA_ENABLED=1`
-(`/zama/rentals`); `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS` override the address. To verify:
+(`/zama/rentals`); `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS` override the address.
+
+SealedPolls (**not deployed yet**) takes `(operator)`: `POLLS_OPERATOR` (default `MATCH_OPERATOR`,
+else the deployer; the worker signs with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`). Until
+it is deployed `generated/index.ts` has `SealedPolls: null`, so the worker logs `sealedPolls: off`
+and the Exchange shows no vote panel. To turn it on, run `DEPLOY_CONTRACTS=SealedPolls npm run
+deploy:sepolia -w @skirm/fhevm` and commit `deployments/sepolia.json` and `generated/index.ts`; the
+worker (`ZAMA_ENABLED=1`, the key set) then opens this week's poll on its next pass.
+`ZAMA_POLLS_ADDRESS` / `NEXT_PUBLIC_ZAMA_POLLS_ADDRESS` override the address and
+`ZAMA_POLLS_INTERVAL_MS` sets how often the worker checks (default 5 minutes). To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -933,6 +1024,7 @@ npx hardhat verify --network sepolia <predictionsAddress> <creditsAddress> <matc
 npx hardhat verify --network sepolia <dropsAddress> <operator>
 npx hardhat verify --network sepolia <badgesAddress> <operator>
 npx hardhat verify --network sepolia <rentalsAddress> <creditsAddress> <treasury> <feeBps>
+npx hardhat verify --network sepolia <pollsAddress> <operator>
 ```
 
 (`scripts/verify-sources.ts` publishes every recorded contract, SeasonPrizes included, on Sourcify.)

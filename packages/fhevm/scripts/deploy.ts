@@ -6,15 +6,16 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SkirmBadges,AgentRentals; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SkirmBadges,AgentRentals,SealedPolls; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
  * spectator predictions, `PrivateLadder` to add the encrypted rating ladder, `CosmeticDrops` to add
  * the earned cosmetic drops, not deployed yet, `SeasonPrizes` to add the confidential season
  * prize pools, `SkirmBadges` to add the soulbound achievement
- * badges, or `AgentRentals` to add agent rentals with sealed
- * prices), CREDITS_OWNER (defaults to the
+ * badges, `AgentRentals` to add agent rentals with sealed
+ * prices, or `SealedPolls` to add sealed community votes, not
+ * deployed yet), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
  *
@@ -58,6 +59,8 @@
  * operator transactions for a nonce.
  * AgentRentals (not deployed yet) takes the same cSKIRM address, TREASURY and RENTAL_FEE_BPS (fee on
  * the sealed price, at most 1000; default 0: the owner gets the whole price).
+ * SealedPolls takes POLLS_OPERATOR (opens the weekly "Skill of the week" poll and keeps allowlists;
+ * default MATCH_OPERATOR, else the deployer; the worker holds its key as ZAMA_OPERATOR_PRIVATE_KEY).
  */
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { ethers, network } from "hardhat";
@@ -166,6 +169,8 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
       if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > 1000) throw new Error(`RENTAL_FEE_BPS: ${raw} is not 0..1000`);
       return [credits, envAddress("TREASURY", ethers.ZeroAddress), feeBps];
     }
+    case "SealedPolls":
+      return [envAddress("POLLS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
   }
 }
 

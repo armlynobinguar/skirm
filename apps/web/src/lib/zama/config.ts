@@ -34,6 +34,8 @@ export interface ZamaConfig {
     badges?: HexAddress | null;
     /** AgentRentals: one-match agent rentals in cSKIRM with sealed prices (not deployed yet). */
     rentals?: HexAddress | null;
+    /** SealedPolls: sealed community votes (not deployed yet: null until it is). */
+    polls?: HexAddress | null;
   };
 }
 
@@ -64,5 +66,7 @@ export const zamaConfig: ZamaConfig = {
     drops: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DROPS_ADDRESS) ?? sepolia.contracts.CosmeticDrops,
     badges: parseAddress(process.env.NEXT_PUBLIC_ZAMA_BADGES_ADDRESS) ?? sepolia.contracts.SkirmBadges,
     rentals: parseAddress(process.env.NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS) ?? sepolia.contracts.AgentRentals,
+    // `?? null`: a generated module from before SealedPolls has no entry for it.
+    polls: parseAddress(process.env.NEXT_PUBLIC_ZAMA_POLLS_ADDRESS) ?? sepolia.contracts.SealedPolls ?? null,
   },
 };
