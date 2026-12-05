@@ -15,6 +15,7 @@ export * from './zama/sealed-draft';
 export * from './zama/operator-queue';
 export * from './zama/settlement';
 export * from './zama/auctions';
+export * from './zama/rentals';
 export * from './zama/benchmark-seeds';
 export * from './zama/predictions';
 export * from './zama/private-ladder';

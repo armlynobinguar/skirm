@@ -91,6 +91,10 @@
 .carrying { box-shadow: 0 0 0 3px var(--good), 0 0 16px var(--good); }
 .ghost { position: absolute; background: transparent; border: 2px dashed var(--you); opacity: 0.8; }
 .rival { position: absolute; background: var(--rival); box-shadow: 0 0 0 3px var(--bone); }
+.side0 { position: absolute; background: var(--you); color: var(--you-ink); box-shadow: 0 0 0 3px var(--bone); font-size: 13px; }
+.side1 { position: absolute; background: var(--rival); color: var(--rival-ink); box-shadow: 0 0 0 3px var(--bone); font-size: 13px; }
+.left { width: 44%; height: 44%; transform: translateX(-30%); }
+.right { width: 44%; height: 44%; transform: translateX(30%); }
 .trap { position: absolute; z-index: 1; top: 4px; right: 6px; color: var(--water); font-size: 20px; text-shadow: 0 0 6px var(--bone); }
 .spent { opacity: 0.35; text-decoration: line-through; }
 .rivalTrap { left: 6px; right: auto; color: var(--critical); }
