@@ -7,6 +7,6 @@
   "exports": { ".": "./src/index.ts" },
   "bin": { "skirm-mcp": "./dist/main.js" },
   "scripts": { "build": "tsup", "start": "node dist/main.js", "test": "vitest run", "typecheck": "tsc --noEmit" },
-  "dependencies": { "ws": "^8.18.0" },
+  "dependencies": { "ws": "^8.23.0" },
   "devDependencies": { "tsup": "^9.0.0", "@types/ws": "^8.5.13" }
 }
