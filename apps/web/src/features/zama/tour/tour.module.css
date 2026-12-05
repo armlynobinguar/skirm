@@ -1,0 +1,113 @@
+/* Judge mode: the spotlight and the step card (NEXT_PUBLIC_ZAMA_ENABLED). Tokens only. */
+
+/* An outline around the step's element and a dimmed page around it. It never takes the pointer,
+   so the page stays usable during the tour. */
+.spot {
+  position: fixed;
+  z-index: 65;
+  pointer-events: none;
+  border: 2px solid var(--focus);
+  border-radius: var(--radius-2);
+  box-shadow: 0 0 0 9999px color-mix(in srgb, var(--bg) 55%, transparent);
+  transition:
+    top var(--duration-base) var(--ease-standard),
+    left var(--duration-base) var(--ease-standard),
+    width var(--duration-base) var(--ease-standard),
+    height var(--duration-base) var(--ease-standard);
+}
+
+/* Bottom left, so it does not cover the confidential-action progress panel (bottom right). */
+.card {
+  position: fixed;
+  left: var(--space-4);
+  bottom: var(--space-4);
+  z-index: 70;
+  width: min(420px, calc(100vw - 2 * var(--space-4)));
+  max-height: calc(100vh - 2 * var(--space-4));
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--surface-raised);
+  box-shadow: var(--elev-3);
+}
+.count {
+  margin: 0;
+  font: 600 12px/18px var(--font-mono);
+  color: var(--ink-muted);
+}
+.title {
+  margin: 0;
+  font-size: 18px;
+  line-height: 24px;
+}
+.title:focus {
+  outline: none;
+}
+.title:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.lines {
+  margin: var(--space-2) 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: 13px;
+  line-height: 18px;
+}
+.lines dt {
+  font-weight: 700;
+  color: var(--ink);
+}
+.lines dd {
+  margin: 0;
+  color: var(--ink-muted);
+}
+.note {
+  margin: var(--space-2) 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.missing {
+  margin: var(--space-2) 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--warning);
+}
+.preview {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-2);
+}
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.keys {
+  margin: 0;
+  font: 12px/16px var(--font-mono);
+  color: var(--ink-faint);
+  text-align: right;
+}
+
+@media (max-width: 600px) {
+  .card {
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: var(--space-2);
+    width: auto;
+    max-height: 60vh;
+  }
+  .keys {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spot {
+    transition: none;
+  }
+}

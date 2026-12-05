@@ -22,6 +22,7 @@ import type {
   SafePostOptions,
   SafePostResult,
   RentalVerifier,
+  RentalsReader,
   MarketTxVerifier,
   Minter,
   OwnershipReader,
@@ -136,6 +137,11 @@ export interface ApiDeps {
    * mints to the linked EVM address with the stat encrypted server-side. Absent: the NEAR badges above.
    */
   zamaBadges?: ZamaBadgeMinter;
+  /**
+   * Agent rentals with sealed prices on Sepolia (ZAMA_ENABLED, AgentRentals deployed): checks the
+   * offers owners post and the `Rented` events that grant passes. Absent: /zama/rentals answers 404.
+   */
+  sealedRentals?: RentalsReader;
   /** Benchmarks queued at mint and buyers' trials (the worker plays them). */
   benchmarkQueue: BenchmarkQueue;
   /** Daily model spend for GET /ops/stats (absent: the route reports it as unavailable). */

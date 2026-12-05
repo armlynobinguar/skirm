@@ -623,8 +623,11 @@ export interface RentalOffer {
 export interface MyRentalOffer {
   offerId: string;
   agentId: string;
+  /** 0 for a sealed (cSKIRM) offer: its price is encrypted on chain. */
   priceYocto: string;
   active: boolean;
+  /** A sealed offer's AgentRentals offer id (decimal); null or absent for a NEAR or credits offer. */
+  chainOfferId?: string | null;
 }
 
 /** A one-match pass for another player's agent; `matchId` is set once used. */

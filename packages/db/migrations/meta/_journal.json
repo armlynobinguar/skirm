@@ -211,6 +211,13 @@
       "when": 1796106861380,
       "tag": "0029_zama_drips",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796198127928,
+      "tag": "0031_zama_rentals",
+      "breakpoints": true
     }
   ]
 }

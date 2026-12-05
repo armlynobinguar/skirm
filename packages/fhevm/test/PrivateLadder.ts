@@ -12,9 +12,11 @@ import {
   LADDER_START_DITHER,
   LADDER_START_RATING,
   LADDER_START_TIER,
+  LADDER_STEP_DRAW,
   LADDER_STEPS,
   LADDER_TIERS,
   ladderBand,
+  ladderDraw,
   ladderTierIndex,
 } from "../../shared/src/private-ladder";
 import type { ConfidentialSkirmCredits, PrivateLadderHarness, SkirmMatch } from "../types";
@@ -108,6 +110,7 @@ describe("PrivateLadder", function () {
       expect(Number(await ladder.STEP_FAVOURED())).to.eq(LADDER_STEPS.favoured);
       expect(Number(await ladder.STEP_EVEN())).to.eq(LADDER_STEPS.even);
       expect(Number(await ladder.STEP_UNDERDOG())).to.eq(LADDER_STEPS.underdog);
+      expect(Number(await ladder.STEP_DRAW())).to.eq(LADDER_STEP_DRAW);
       expect(Number(await ladder.START_TIER())).to.eq(LADDER_START_TIER);
       const onChain = await Promise.all([ladder.SILVER(), ladder.GOLD(), ladder.PLATINUM(), ladder.DIAMOND(), ladder.MASTER()]);
       expect(onChain.map(Number)).to.deep.eq(LADDER_TIERS.slice(1).map((t) => t.min));
@@ -170,11 +173,8 @@ describe("PrivateLadder", function () {
       expect((await ladder.playerOf(alice.address)).matches).to.eq(1n);
     });
 
-    it("takes winnerSide 1 as b's win, and a draw changes nothing", async function () {
+    it("takes winnerSide 1 as b's win", async function () {
       const [a0, b0] = [await ratingOf(alice), await ratingOf(bob)];
-      await measure("report (draw)", ladder.connect(server).report(freshKey(), alice.address, bob.address, NO_SIDE));
-      expect([await ratingOf(alice), await ratingOf(bob)]).to.deep.eq([a0, b0]);
-      expect((await ladder.playerOf(alice.address)).tierPending).to.eq(false);
       await (await ladder.connect(server).report(freshKey(), alice.address, bob.address, 1)).wait();
       expect(await ratingOf(alice)).to.be.lt(a0);
       expect(await ratingOf(bob)).to.be.gt(b0);
@@ -218,6 +218,79 @@ describe("PrivateLadder", function () {
       await expect(ladder.connect(server).report(freshKey(), alice.address, alice.address, 0)).to.be.revertedWithCustomError(ladder, "SamePlayer");
       await expect(ladder.connect(server).report(freshKey(), alice.address, carol.address, 0)).to.be.revertedWithCustomError(ladder, "NotRegistered");
       await expect(ladder.connect(server).report(freshKey(), alice.address, bob.address, 2)).to.be.revertedWithCustomError(ladder, "InvalidWinner");
+    });
+  });
+
+  describe("draws", function () {
+    const draw = (a: HardhatEthersSigner, b: HardhatEthersSigner, key = freshKey()) =>
+      measure("report (draw)", ladder.connect(server).report(key, a.address, b.address, NO_SIDE));
+
+    beforeEach(async function () {
+      await register(alice);
+      await register(bob);
+    });
+
+    it("leaves equal (and near-equal) players where they are", async function () {
+      for (const [ra, rb] of [
+        [1400, 1400],
+        [1415, 1400],
+        [1400, 1415],
+      ]) {
+        await ladder.setRatingForTest(alice.address, ra!);
+        await ladder.setRatingForTest(bob.address, rb!);
+        const key = freshKey();
+        await expect(draw(alice, bob, key)).to.emit(ladder, "Reported").withArgs(key, alice.address, bob.address, NO_SIDE, false);
+        expect([await ratingOf(alice), await ratingOf(bob)], `${ra} vs ${rb}`).to.deep.eq([ra, rb]);
+      }
+      expect((await ladder.playerOf(alice.address)).matches).to.eq(3n);
+    });
+
+    it("moves an unequal pair toward each other, whichever side is higher", async function () {
+      for (const [ra, rb] of [
+        [1400, 1480], // a lower: gap 80, shift 5
+        [1600, 1400], // a higher: gap 200, shift capped at STEP_DRAW
+        [1250, 1219], // gap 31, shift 1
+      ]) {
+        await ladder.setRatingForTest(alice.address, ra!);
+        await ladder.setRatingForTest(bob.address, rb!);
+        await draw(alice, bob);
+        const want = ladderDraw(ra!, rb!);
+        expect(want.shift).to.be.gt(0);
+        expect([await ratingOf(alice), await ratingOf(bob)], `${ra} vs ${rb}`).to.deep.eq([want.a, want.b]);
+      }
+    });
+
+    it("holds the clamps: never below FLOOR, never above CEILING, never crossing", async function () {
+      await ladder.setRatingForTest(alice.address, LADDER_CEILING);
+      await ladder.setRatingForTest(bob.address, LADDER_FLOOR);
+      await draw(alice, bob);
+      expect(await ratingOf(alice)).to.eq(LADDER_CEILING - LADDER_STEP_DRAW);
+      expect(await ratingOf(bob)).to.eq(LADDER_FLOOR + LADDER_STEP_DRAW);
+      // Repeated draws converge and stop once the gap is under 16; they never cross.
+      await ladder.setRatingForTest(alice.address, LADDER_FLOOR + 20);
+      await ladder.setRatingForTest(bob.address, LADDER_FLOOR);
+      for (let i = 0; i < 4; i++) await draw(alice, bob); // gap 20 -> 18 -> 16 -> 14, then no change
+      expect([await ratingOf(alice), await ratingOf(bob)]).to.deep.eq([LADDER_FLOOR + 17, LADDER_FLOOR + 3]);
+    });
+
+    it("recomputes both tiers after a draw", async function () {
+      await ladder.setRatingForTest(alice.address, 1700); // Diamond
+      await ladder.setRatingForTest(bob.address, 1290); // Silver
+      expect(await revealTier(alice)).to.eq(4);
+      expect(await revealTier(bob)).to.eq(1);
+      await expect(draw(alice, bob)).to.emit(ladder, "TierPending");
+      expect((await ladder.playerOf(alice.address)).tierPending).to.eq(true);
+      expect((await ladder.playerOf(bob.address)).tierPending).to.eq(true);
+      expect(await ratingOf(alice)).to.eq(1692);
+      expect(await ratingOf(bob)).to.eq(1298);
+      expect(await revealTier(alice)).to.eq(3); // Platinum
+      expect(await revealTier(bob)).to.eq(1); // still Silver
+
+      await ladder.setRatingForTest(alice.address, 1500);
+      await ladder.setRatingForTest(bob.address, 1295);
+      await draw(alice, bob);
+      expect(await ratingOf(bob)).to.eq(1303);
+      expect(await revealTier(bob)).to.eq(2); // Gold
     });
   });
 
@@ -346,6 +419,16 @@ describe("PrivateLadder", function () {
       expect(await ratingOf(alice)).to.be.lt(a0);
       expect(await ratingOf(bob)).to.be.gt(b0);
       await expect(ladder.connect(server).report(SEALED, alice.address, bob.address, 1)).to.be.revertedWithCustomError(ladder, "AlreadyReported");
+    });
+
+    it("applies a settled draw like any other draw", async function () {
+      await (await game.connect(server).settle(SEALED, NO_SIDE, LOG_HASH)).wait();
+      await ladder.setRatingForTest(alice.address, 1500);
+      await ladder.setRatingForTest(bob.address, 1300);
+      await expect(measure("report (draw, from SkirmMatch)", ladder.connect(eve).report(SEALED, alice.address, bob.address, 0)))
+        .to.emit(ladder, "Reported")
+        .withArgs(SEALED, alice.address, bob.address, NO_SIDE, true);
+      expect([await ratingOf(alice), await ratingOf(bob)]).to.deep.eq([1500 - LADDER_STEP_DRAW, 1300 + LADDER_STEP_DRAW]);
     });
   });
 });

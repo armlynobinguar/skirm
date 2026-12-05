@@ -32,6 +32,7 @@ import { RelayController } from './controllers/relay.controller';
 import { SeasonsController } from './controllers/seasons.controller';
 import { SkillsController } from './controllers/skills.controller';
 import { ZamaController } from './controllers/zama.controller';
+import { ZamaRentalsController } from './controllers/zama-rentals.controller';
 import { DEPS, type ApiDeps } from './deps';
 import { ApiExceptionFilter } from './errors';
 import { DEFAULT_RATE_LIMITS, RateLimitGuard } from './rate-limit';
@@ -69,6 +70,7 @@ export class AppModule {
         BackingController,
         RelayController,
         ZamaController,
+        ZamaRentalsController,
       ],
       providers: [
         { provide: DEPS, useValue: deps },

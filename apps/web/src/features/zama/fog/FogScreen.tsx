@@ -23,7 +23,7 @@ export function FogScreen() {
       <Suspense fallback={<Skeleton rows={4} />}>
         <FogArena />
       </Suspense>
-      <details className={`sk-panel ${s.panel} ${s.why}`} open>
+      <details className={`sk-panel ${s.panel} ${s.why}`} open data-tour="fog-why">
         <summary className="sk-kick">Why this game needs FHE</summary>
         <ul className={s.whyList}>
           <li>

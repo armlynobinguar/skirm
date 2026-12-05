@@ -41,6 +41,12 @@ export const VISIBILITY = {
     { value: 'The winner and the price', who: 'Everyone, after the close.', state: 'open' },
     { value: 'How many bid, and from which wallets', who: 'Everyone.', state: 'open' },
   ],
+  rental: [
+    { value: 'The price per match', who: 'Only the owner, for good.', state: 'sealed' },
+    { value: 'What a renter paid', who: 'Only that renter, for good. Change comes back on its own.', state: 'sealed' },
+    { value: 'That a rental happened, and who rented', who: 'Everyone.', state: 'open' },
+    { value: "The agent's skills", who: 'Only the owner. The renter fields the agent without seeing them.', state: 'sealed' },
+  ],
   predictions: [
     { value: 'Your side and stake', who: 'Only your wallet, for good.', state: 'sealed' },
     { value: 'Your payout', who: 'Only your wallet.', state: 'sealed' },
@@ -52,6 +58,13 @@ export const VISIBILITY = {
     { value: 'What you added to the pool', who: 'Only your wallet.', state: 'sealed' },
     { value: 'Each prize', who: 'Only the winner who was paid it.', state: 'sealed' },
     { value: 'Who placed, and how many added to the pool', who: 'Everyone.', state: 'open' },
+  ],
+  ladder: [
+    { value: 'Your exact rating', who: 'Only your wallet, for good. Not other players, not skirm, not the game server.', state: 'sealed' },
+    { value: 'Each rating change', who: 'Only your wallet: you see the new number, nobody sees the step.', state: 'sealed' },
+    { value: '"Close enough to pair?"', who: 'Only the game server, as one yes or no. Never the ratings behind it.', state: 'sealed' },
+    { value: 'Your tier (Bronze to Master)', who: 'Everyone, once a report changes it and the tier is revealed with a proof.', state: 'open' },
+    { value: 'Your match count and the results reported', who: 'Everyone.', state: 'open' },
   ],
   polls: [
     { value: 'Your vote', who: 'Only your wallet, for good. Not the game, not the operator.', state: 'sealed' },
