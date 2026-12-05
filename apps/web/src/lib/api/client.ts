@@ -8,7 +8,7 @@ import { authHeaders } from '../auth/credentials';
 import type { MatchDecisions } from './decisions';
 import type { PublicMatchLog } from './matchLogTypes';
 import { ApiError, errorFromBody } from './errors';
-import type { DropFulfilled, DropsInfo, EvmLink, SealedAuctionCard, SealedAuctionList, SecretMissionBoard, SecretMissionClaim, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
+import type { DropFulfilled, DropsInfo, EvmLink, SealedAuctionCard, SealedAuctionList, SealedRentalList, SealedRentalPass, SecretMissionBoard, SecretMissionClaim, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
 import type { Campaign, CampaignStart } from './campaignTypes';
 import type {
   BackingConfig,
@@ -188,6 +188,12 @@ export interface ApiClient {
   zamaDrops(): Promise<DropsInfo>;
   /** POST /zama/drops/:dropId/fulfil: grants the item for a drop the caller opened on chain (idempotent). */
   fulfilDrop(dropId: string): Promise<DropFulfilled>;
+  /** GET /zama/rentals: other players' sealed (cSKIRM) rental offers (404 `rentals_disabled` when off). */
+  sealedRentalOffers(): Promise<SealedRentalList>;
+  /** POST /zama/rentals/offers: registers the offer the caller posted on AgentRentals in `txHash`. */
+  registerSealedRentalOffer(body: { agentId: string; txHash: string }): Promise<{ offer: { offerId: string; agentId: string; chainOfferId: string; active: boolean } }>;
+  /** POST /zama/rentals/passes: records the one-match passes a confirm transaction granted the caller. */
+  claimSealedRental(txHash: string): Promise<{ passes: SealedRentalPass[] }>;
   /** GET /zama/secret-mission: today's and yesterday's secret missions (404 `missions_disabled` when off). */
   secretMission(): Promise<SecretMissionBoard>;
   /** POST /zama/secret-mission/claim: a revealed day's reward, through the quest reward path. */
@@ -490,6 +496,9 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     zamaDrip: () => json('POST', '/zama/drip', {}),
     zamaDrops: () => get('/zama/drops'),
     fulfilDrop: (dropId) => json('POST', `/zama/drops/${encodeURIComponent(dropId)}/fulfil`),
+    sealedRentalOffers: () => get('/zama/rentals'),
+    registerSealedRentalOffer: (body) => json('POST', '/zama/rentals/offers', { body }),
+    claimSealedRental: (txHash) => json('POST', '/zama/rentals/passes', { body: { txHash } }),
     secretMission: () => get('/zama/secret-mission'),
     claimSecretMission: (day) => json('POST', '/zama/secret-mission/claim', { body: { day } }),
 

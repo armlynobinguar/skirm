@@ -454,15 +454,23 @@ export const rentalOffers = pgTable(
     ownerId: text('owner_id')
       .notNull()
       .references(() => accounts.id),
+    /** The price per match in yoctoNEAR; 0 for a sealed (Zama) offer, whose price only the chain holds. */
     priceYocto: numeric('price_yocto', { precision: 40, scale: 0 }).notNull(),
     active: boolean('active').notNull().default(true),
+    /**
+     * A sealed offer posted on AgentRentals (Zama, Sepolia): the contract (lower-case) and its offer
+     * id (decimal). Null for NEAR and credit offers.
+     */
+    contractAddress: text('contract_address'),
+    chainOfferId: text('chain_offer_id'),
     createdAt: createdAt(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex('rental_offers_agent_active_uq').on(t.agentId).where(sql`${t.active}`),
     index('rental_offers_owner_idx').on(t.ownerId),
-    check('rental_offers_price_ck', sql`${t.priceYocto} > 0`),
+    uniqueIndex('rental_offers_chain_uq').on(t.contractAddress, t.chainOfferId).where(sql`${t.chainOfferId} is not null`),
+    check('rental_offers_price_ck', sql`${t.priceYocto} > 0 or ${t.chainOfferId} is not null`),
   ],
 );
 

@@ -1,0 +1,6 @@
+/* Agent rentals in cSKIRM with sealed prices (NEXT_PUBLIC_ZAMA_ENABLED, NEAR off). Tokens only. */
+
+.amount { width: 9ch; min-width: 0; min-height: 30px; padding: 0 8px; border: 0; font: 500 13px/1 var(--font-mono); color: var(--bone); background: color-mix(in srgb, var(--bg) 60%, transparent); box-shadow: inset 0 0 0 1px var(--line-strong); }
+.amount:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.error { margin: 0; font-size: 12px; line-height: 16px; color: var(--critical); }

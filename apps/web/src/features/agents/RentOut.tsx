@@ -5,6 +5,7 @@
 // the owner's linked NEAR account, so offering needs one. The agent plays with your skills and
 // renters never see them (realtime withholds its plans); you keep it, and it cannot be in two
 // matches at once.
+// With NEAR off and Zama on, the cSKIRM mode (features/zama/rentals/RentOutSealed) takes its place.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState, type CSSProperties } from 'react';
 import { useToast } from '@/components/toast/ToastProvider';
@@ -13,6 +14,8 @@ import { ApiError } from '@/lib/api/errors';
 import { qk } from '@/lib/api/queries';
 import { formatNear, parseNear } from '@/lib/constants';
 import { useApi } from '@/lib/services';
+import { RentOutSealed } from '@/features/zama/rentals/RentOutSealed';
+import { sealedRentalsOn } from '@/features/zama/rentals/rentals';
 import e from './agentEditor.module.css';
 
 /** The market's platform fee on rentals, as on skill sales (contracts/market DEFAULT_FEE_BPS). */
@@ -82,7 +85,12 @@ function RentOutNear({ agentId, agentName, linked }: { agentId: string; agentNam
   );
 }
 
-/** Rentals are paid in NEAR: nothing renders (and no api call) while config.near.enabled is off. */
+/**
+ * Paid in NEAR while config.near.enabled is on; with NEAR off and Zama on (AgentRentals deployed),
+ * in cSKIRM at a sealed price (RentOutSealed). Neither: nothing renders, and no api call.
+ */
 export function RentOut(props: { agentId: string; agentName: string; linked: boolean }) {
-  return config.near.enabled ? <RentOutNear {...props} /> : null;
+  if (config.near.enabled) return <RentOutNear {...props} />;
+  if (sealedRentalsOn()) return <RentOutSealed agentId={props.agentId} agentName={props.agentName} />;
+  return null;
 }

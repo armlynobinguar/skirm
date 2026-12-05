@@ -47,6 +47,8 @@ export const routes = {
   verify: (matchId?: string) => `/verify${matchId ? `?id=${e(matchId)}` : ''}`,
   /** Fog Skirm (Zama, Sepolia): the lobby, or one game by its on-chain id (`?game=`). */
   fog: (gameId?: string) => `/fog${gameId ? `?game=${e(gameId)}` : ''}`,
+  /** Watch a Fog Skirm game as a spectator, or replay it once revealed. Public, no wallet. */
+  fogWatch: (gameId: string) => `/fog/${e(gameId)}`,
   leaderboards: () => '/leaderboards', // S14
   /** The docs site: the landing page, or one page by its slug (src/features/docs/content/<slug>.md). */
   docs: (slug?: string) => (slug ? `/docs/${e(slug)}` : '/docs'),
@@ -106,6 +108,7 @@ const SCREENS: { re: RegExp; key: string; title: string; sub: string; back: stri
   { re: /^\/tournaments\//, key: 'tournament', title: 'Bracket', sub: '// single elimination', back: routes.tournaments() },
   { re: /^\/replays\/[^/]+\/?$/, key: 'replay', title: 'Replay', sub: '// shared', back: routes.pvp() },
   { re: /^\/fog\/?$/, key: 'fog', title: 'Fog Skirm', sub: '// hidden on chain', back: routes.pvp() },
+  { re: /^\/fog\/[^/]+\/?$/, key: 'fog-watch', title: 'Fog Skirm', sub: '// watch + replay', back: routes.fog() },
   { re: /^\/verify\/?$/, key: 'verify', title: 'Verify', sub: '// sealed on Zama', back: routes.pvp() },
   { re: /^\/matches\/[^/]+\/result\/?$/, key: 'match-result', title: 'Debrief', sub: '// replay + proof', back: routes.pvp() },
   { re: /^\/matches(\/|$)/, key: 'match', title: 'Live', sub: '// 2 s ticks', back: routes.pvp() },

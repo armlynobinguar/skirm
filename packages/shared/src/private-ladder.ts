@@ -4,7 +4,7 @@
 // It has no runtime imports (packages/fhevm's Hardhat tests load it as CommonJS); the tier
 // thresholds equal DEFAULTS.ranked.tiers, which the shared tests check.
 
-/** PrivateLadder.NO_SIDE: a draw (no rating change). */
+/** PrivateLadder.NO_SIDE: a draw (see ladderDraw). */
 export const LADDER_NO_SIDE = 255;
 /** Lowest starting rating; a new player starts somewhere in START .. START + START_DITHER - 1. */
 export const LADDER_START_RATING = 1168;
@@ -17,6 +17,9 @@ export const LADDER_BAND = 100;
 /** Base steps per band, before the encrypted dither of 0 .. LADDER_DITHER - 1. */
 export const LADDER_STEPS = { favoured: 7, even: 15, underdog: 23 } as const;
 export const LADDER_DITHER = 4;
+/** Largest draw shift, and the gap divisor (2^4 = 16) before the cap (PrivateLadder.STEP_DRAW, DRAW_SHIFT_BITS). */
+export const LADDER_STEP_DRAW = 8;
+export const LADDER_DRAW_SHIFT_BITS = 4;
 /** Default isCloseMatch window (the deploy script's LADDER_MATCH_WINDOW default). */
 export const LADDER_MATCH_WINDOW = 200;
 
@@ -68,4 +71,15 @@ export function ladderUpdate(winner: number, loser: number, dither: number): { w
 /** The real Elo gain of a win, K * (1 - E), for comparison with the banded step (K = 32). */
 export function realEloGain(winner: number, loser: number, k = 32): number {
   return k * (1 - 1 / (1 + 10 ** ((loser - winner) / 400)));
+}
+
+/**
+ * Both ratings after a draw between `a` and `b`: the higher-rated player gives
+ * min(STEP_DRAW, gap / 16) points to the lower-rated one (equal or near-equal players keep theirs).
+ * This is the draw adjustment in PrivateLadder.sol's code; the live Sepolia contract predates it and
+ * ignores draws until it is redeployed.
+ */
+export function ladderDraw(a: number, b: number): { a: number; b: number; shift: number } {
+  const shift = Math.min(Math.abs(a - b) >> LADDER_DRAW_SHIFT_BITS, LADDER_STEP_DRAW);
+  return a >= b ? { a: a - shift, b: b + shift, shift } : { a: a + shift, b: b - shift, shift };
 }
