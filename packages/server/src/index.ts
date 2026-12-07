@@ -23,3 +23,4 @@ export * from './zama/drip';
 export * from './zama/cosmetic-drops';
 export * from './zama/season-prizes';
 export * from './zama/badges';
+export * from './zama/sealed-polls';
