@@ -36,6 +36,7 @@
       "../shared/src/cosmetic-drops.ts": "cjs",
       "../shared/src/zama-badges.ts": "cjs",
       "../shared/src/sealed-rental.ts": "cjs",
+      "../shared/src/sealed-polls.ts": "cjs",
       "../shared/src/sealed-tournament.ts": "cjs"
     }
   }

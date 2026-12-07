@@ -35,6 +35,7 @@ async function main(): Promise<void> {
     SeasonPrizes: [placeholder, placeholder, [3000, 2000, 1500, 500, 500, 500, 500, 500, 500, 500]],
     SkirmBadges: [placeholder],
     AgentRentals: [placeholder, ethers.ZeroAddress, 0],
+    SealedPolls: [placeholder],
     SealedTournament: [placeholder, placeholder],
   };
   let total = 0n;
