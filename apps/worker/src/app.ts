@@ -13,6 +13,7 @@ import {
   createBenchmarkSeeder,
   createSecretMissionOperator,
   createNearAdapters,
+  createPollOperator,
   createSeasonPrizesOperator,
   createQueue,
   createRedis,
@@ -26,6 +27,7 @@ import {
   type ServerConfig,
 } from '@skirm/server';
 import { auctionPollMs, startAuctionPoller } from './auction-processor';
+import { pollsIntervalMs, startPollPoller } from './poll-processor';
 import { benchSecretWarning, processBenchmark } from './benchmark-processor';
 import {
   errorCode,
@@ -213,6 +215,10 @@ export async function startWorkerApp(
   // Sealed skill auctions (ZAMA_ENABLED, SkillAuction deployed): grant each won auction's buyer.
   const auctionReader = createAuctionReader(env);
   const stopAuctions = auctionReader ? startAuctionPoller(deps, auctionReader, auctionPollMs(env)) : null;
+  // Sealed community votes (ZAMA_ENABLED, SealedPolls deployed, operator key): the weekly
+  // "Skill of the week" poll, opened, closed and finalized as the operator.
+  const pollOperator = createPollOperator(env, { warn: (m) => logger.warn(m) });
+  const stopPolls = pollOperator ? startPollPoller(deps, pollOperator, pollsIntervalMs(env)) : null;
   // Secret missions (ZAMA_ENABLED, SecretMissions deployed, operator key): open today's, reveal yesterday's.
   const missionOperator = createSecretMissionOperator(env, { warn: (m) => logger.warn(m) });
   const stopMissions = missionOperator ? startSecretMissionPoller(deps, missionOperator, missionPollMs(env)) : null;
@@ -227,6 +233,7 @@ export async function startWorkerApp(
     seasons: near.seasons.kind,
     eloDecay: decay,
     sealedAuctions: auctionReader ? auctionReader.address : 'off',
+    sealedPolls: pollOperator ? pollOperator.address : 'off',
     benchmarkSeeds: benchmarkSeeder ? benchmarkSeeder.address : 'keyed',
     seasonPrizes: seasonPrizes ? seasonPrizes.address : 'off',
     secretMissions: missionOperator ? missionOperator.address : 'off',
@@ -253,6 +260,7 @@ export async function startWorkerApp(
     async close(graceMs = 30_000) {
       await seeding;
       await stopAuctions?.();
+      await stopPolls?.();
       await stopMissions?.();
       const graceful = Promise.all(workers.map((w) => w.close()));
       let timer: ReturnType<typeof setTimeout> | undefined;

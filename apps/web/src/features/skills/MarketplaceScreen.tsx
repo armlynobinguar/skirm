@@ -38,6 +38,7 @@ import { RoleTag } from './RoleTag';
 import { SkillDrawer } from './SkillDetailScreen';
 import { ZamaAuctionsSlot } from '@/features/zama/auctions/ZamaAuctionSlots';
 import { ZamaBenchmarkSeedsChip } from '@/features/zama/benchmarks/ZamaBenchmarkSlots';
+import { ZamaCommunityVoteSlot } from '@/features/zama/polls/ZamaPollSlot';
 import s from './skills.module.css';
 import x from './exchange.module.css';
 
@@ -162,6 +163,8 @@ function Marketplace({ initial, initialCards }: { initial: string | null; initia
         <div id="s09-panel" role="tabpanel" aria-labelledby={`s09-tab-${tab}`} className={x.list}>
           {tab === 'exchange' ? (
             <>
+              {/* Sealed "Skill of the week" vote (NEXT_PUBLIC_ZAMA_ENABLED, SealedPolls deployed; else nothing). */}
+              <ZamaCommunityVoteSlot />
               {/* Sealed-bid auctions in cSKIRM (NEXT_PUBLIC_ZAMA_ENABLED; nothing when off or none). */}
               <ZamaAuctionsSlot />
               <ExchangeList sel={sel} onSelect={select} initialCards={initialCards} />
