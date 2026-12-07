@@ -83,13 +83,32 @@ export interface V2DraftSkill {
   agents: number;
 }
 
-/** One ban step: the crew that banned, the skill it banned (null: passed), and whether the step ran out. */
+/**
+ * One ban step: the crew that banned, the skill it banned (null: passed), and whether the step ran out.
+ * `sealed`: a sealed draft's ban, picked at the same time as the rival's and read back from SealedDraft
+ * on Sepolia (picked on chain) or held by the server until both were in (picked off chain).
+ */
 export interface V2DraftBan {
   team: Team;
   step: number;
   skillId: string | null;
   name: string | null;
   timedOut?: true;
+  sealed?: true;
+}
+
+/**
+ * A sealed draft (ZAMA_ENABLED, SealedDraft on Sepolia): both crews ban at the same time instead of in
+ * turns, so nobody sees the rival's ban before making its own. `teams`: crews picking on chain (the
+ * EVM address each declared stays with the server). `poolSizes`: how many skills crew A and crew B
+ * pick from (what the draft is created with on chain); `picks`: bans per crew. `in`: crews whose
+ * bans the server holds (off chain, or revealed on chain), never which ones.
+ */
+export interface V2SealedDraftInfo {
+  teams: Team[];
+  poolSizes: [number, number];
+  picks: number;
+  in: Team[];
 }
 
 /** One live command in the debrief transcript. */
@@ -147,8 +166,20 @@ export type V2ClientMessage =
    * text (at most DEFAULTS.commands.maxChars, through the speech filter). Answered with v2_command_ok.
    */
   | { type: 'v2_command'; matchId: string; agentId?: string; preset?: CommandPreset; text?: string }
-  /** Draft mode, on your turn: ban one of the rival's equipped skills (from v2_draft `pool`), or pass with null. */
+  /**
+   * Draft mode, on your turn: ban one of the rival's equipped skills (from v2_draft `pool`), or pass with
+   * null. In a sealed draft a crew not picking on chain sends its bans this way, any time in the window;
+   * the server holds them until the rival is in too.
+   */
   | { type: 'v2_ban'; matchId: string; skillId: string | null }
+  /**
+   * Sealed draft (ZAMA_ENABLED): before the first ban lands, this player picks its bans on SealedDraft
+   * from the EVM `address`. The draft turns simultaneous for both crews (v2_draft `sealed`) with one
+   * window of sealedDraftMs; the bans land once the reveal is finalized (v2_draft_revealed) or the window ends.
+   */
+  | { type: 'v2_draft_seal'; matchId: string; address: string }
+  /** Sealed draft: the reveal is finalized on chain, the server may read the picks now. */
+  | { type: 'v2_draft_revealed'; matchId: string }
   /**
    * Hybrid control (casual and practice only): steer one of your own agents by hand (`agentId`), or
    * hand it back to the brain (null). One at a time. Answered with v2_control_ok.
@@ -168,9 +199,11 @@ export type V2ServerMessage =
   /**
    * Draft mode, after accept and before lock-in: sent to both crews at each ban step and once when the
    * draft is over (`turn` null). `turn` bans within `stepMs` (else it passes); `pool` is what this
-   * crew may ban (the rival's equipped skills not banned yet); `bans` every step so far.
+   * crew may ban (the rival's equipped skills not banned yet); `bans` every step so far. `sealed`: the
+   * draft is simultaneous (V2SealedDraftInfo); `turn` stays null, `stepMs` is what is left of the
+   * window, and `bans` stays empty until both crews' bans land together.
    */
-  | { type: 'v2_draft'; matchId: string; turn: Team | null; step: number; steps: number; stepMs: number; pool: V2DraftSkill[]; bans: V2DraftBan[] }
+  | { type: 'v2_draft'; matchId: string; turn: Team | null; step: number; steps: number; stepMs: number; pool: V2DraftSkill[]; bans: V2DraftBan[]; sealed?: V2SealedDraftInfo }
   /** `crewLimit`: most agents this map takes; `headStartTicks`: the hold each crew gets with the crews as they stand. */
   /** `free`: as on v2_found, this crew is not held for the match. */
   | { type: 'v2_lockin'; matchId: string; lockMs: number; rival: { agents: number }; crewLimit?: number; headStartTicks?: Record<Team, number>; free?: true }

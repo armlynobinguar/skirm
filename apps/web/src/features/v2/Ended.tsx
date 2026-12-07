@@ -318,7 +318,7 @@ function Debrief({
             </span>
           </div>
         ) : null}
-        {d?.draft ? <BanList bans={d.draft.bans} team={me} watch={watch} /> : null}
+        {d?.draft ? <BanList bans={d.draft.bans} team={me} watch={watch} matchId={data.matchId} /> : null}
         {data.logHash ? (
           <div className={v.verify}>
             <span>
