@@ -117,6 +117,20 @@ describe('SealedAuctionCard', () => {
     expect(api.refund).toHaveBeenCalledWith(1n, ME);
   });
 
+  it('shares the caller’s own bid with one address (Share 🔒)', async () => {
+    const { api } = fakeApi({}, H(5));
+    const acl = { canRead: vi.fn(async () => false), grant: vi.fn(async () => H(0xac1)) };
+    render(<SealedAuctionCard card={card} contract={CONTRACT} api={api} address={ME} aclApi={acl} />);
+    await userEvent.click(await screen.findByTestId('zama-share-open'));
+    await userEvent.type(screen.getByTestId('zama-share-address'), WINNER);
+    await userEvent.click(screen.getByTestId('zama-share-next'));
+    expect(screen.getByTestId('zama-share-warning')).toHaveTextContent(`This lets ${WINNER} read this exact sealed bid`);
+    await userEvent.click(screen.getByTestId('zama-share-confirm'));
+    expect(acl.grant).toHaveBeenCalledWith(H(5), WINNER);
+    const link = new URL((await screen.findByTestId('zama-share-link') as HTMLInputElement).value);
+    expect(Object.fromEntries(link.searchParams)).toMatchObject({ k: 'bid', o: ME, h: H(5), c: CONTRACT, a: '1', v: WINNER });
+  });
+
   it('tells a failed auction apart and offers to open an ended one', async () => {
     const failed = fakeApi({ status: 'failed', bidders: 0, endTime: 1 });
     const { unmount } = render(<SealedAuctionCard card={card} contract={CONTRACT} api={failed.api} address={null} />);

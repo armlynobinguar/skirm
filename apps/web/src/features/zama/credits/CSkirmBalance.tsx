@@ -3,9 +3,10 @@
 //
 // The balance is an ERC-7984 ciphertext on Sepolia: the page only ever sees its handle until the
 // holder presses Reveal, signs an EIP-712 user-decrypt request (once per session, see RevealSession) and
-// the Zama KMS re-encrypts it to a key that lives in this tab. "Get test credits" calls the token's
-// rate-limited faucet. While the Zama network is slow or down (useZamaNetwork), a line says so, so a
-// slow reveal reads as the network and not as a broken button.
+// the Zama KMS re-encrypts it to a key that lives in this tab. "Share 🔒" shows this one balance to one
+// address (disclosure.ts). "Get test credits" calls the token's rate-limited faucet.
+// While the Zama network is slow or down (useZamaNetwork), a line says so, so a slow reveal reads as
+// the network and not as a broken button.
 import { StaleChainError, isStaleRevert } from '@skirm/shared';
 import { Button, Icon } from '@skirm/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -18,6 +19,7 @@ import { claimFaucet, creditsAddress, formatWait, readBalanceHandle, readFaucet,
 import s from './credits.module.css';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
 import { useZamaNetwork } from '@/features/zama/status/useZamaStatus';
+import { ShareValue } from '@/features/zama/disclosure/ShareValue';
 import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
 type Busy = null | 'connect' | 'reveal' | 'faucet';
@@ -176,7 +178,7 @@ export function CSkirmBalance() {
             <span className={s.unit}>cSKIRM</span>
           </div>
           <p className={s.note}>
-            Encrypted on chain. Only <span className={s.mono}>{shortAddress(conn.address)}</span> can decrypt it.
+            Encrypted on chain. Only <span className={s.mono}>{shortAddress(conn.address)}</span> and anyone you share it with can decrypt it.
           </p>
           <WhoCanSee topic="credits" />
           <RevealSession />
@@ -190,6 +192,9 @@ export function CSkirmBalance() {
                 Hide
               </Button>
             )}
+            <ShareValue
+              value={handle && !isZeroHandle(handle) ? { kind: 'balance', owner: conn.address, handle, contract: creditsAddress() } : null}
+            />
             <Button
               size="sm"
               variant="primary"
