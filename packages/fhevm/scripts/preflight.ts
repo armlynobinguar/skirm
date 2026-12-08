@@ -36,6 +36,7 @@ async function main(): Promise<void> {
     SkirmBadges: [placeholder],
     AgentRentals: [placeholder, ethers.ZeroAddress, 0],
     SealedPolls: [placeholder],
+    SealedDraft: [],
     SealedTournament: [placeholder, placeholder],
   };
   let total = 0n;

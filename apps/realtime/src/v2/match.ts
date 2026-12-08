@@ -15,7 +15,11 @@
 // to that crew. Draft mode (casual, `setup.draft`): between accept and lock-in each crew in turn
 // bans one of the rival's equipped skills (DEFAULTS.draft: bans per crew, the time per step; a step
 // not answered in time passes). A banned skill is unequipped from the rival crew for this match,
-// also from a crew swapped in at lock-in, and every ban is in both debriefs. Hybrid control
+// also from a crew swapped in at lock-in, and every ban is in both debriefs. Taken in turns, whoever
+// bans second sees the first ban; a sealed draft (sealDraft, ZAMA_ENABLED) removes that: before the
+// first ban lands a crew may ask for it, and both crews then ban at once in one window, the sealing
+// crew on SealedDraft (Sepolia, encrypted until both are in) and a crew without a wallet off chain
+// (held by the server, never shown to the rival); every ban lands together. Hybrid control
 // (control(), steer(); casual and practice only): a player may steer one agent of their own crew by
 // hand. Its action each tick comes from the player's latest input (steerAction) instead of the brain,
 // a wait when none came by the action deadline; the crew planner is told who is steered, the frames
@@ -64,7 +68,7 @@ import {
   type V2Frame,
 } from '@skirm/engine/v2';
 import type { MatchTimelineInput, V2MatchMessageInput } from '@skirm/db';
-import type { V2Debrief, V2DraftBan, V2DraftSkill, V2EndReason, V2ServerMessage } from '@skirm/server';
+import { SealedDraftError, revealedDraftPicks, type SealedDraftReader, type SealedDraftState, type V2Debrief, type V2DraftBan, type V2DraftSkill, type V2EndReason, type V2SealedDraftInfo, type V2ServerMessage } from '@skirm/server';
 import type { Logger } from '../deps';
 import type { Scheduler } from '../timing';
 import { ChainDrops, type ChainRandomSource } from './chain-drops';
@@ -83,6 +87,11 @@ export interface V2Timing {
    * moment. Sepolia needs a few blocks for create, seal, reveal and finalize.
    */
   sealedLockMs: number;
+  /**
+   * Sealed draft: the one simultaneous ban window once a crew asks for it (v2_draft_seal), from that
+   * moment. It outlasts the on-chain pick window (the web asks for 90 s) so the reveal can land in it.
+   */
+  sealedDraftMs: number;
   tickMs: number;
   actionMs: number;
   planMs: number;
@@ -95,6 +104,7 @@ export const DEFAULT_V2_TIMING: V2Timing = {
   draftStepMs: DEFAULTS.draft.stepMs,
   lockMs: 30_000,
   sealedLockMs: 240_000,
+  sealedDraftMs: 180_000,
   tickMs: TICK_MS,
   actionMs: V2_ACTION_DEADLINE_MS,
   planMs: V2_PLANNER_DEADLINE_MS,
@@ -231,6 +241,8 @@ export interface V2MatchDeps {
   finish?(end: V2MatchEnd): Promise<V2Finish>;
   /** Marks the match as alive (every HEARTBEAT_EVERY ticks) so another instance's sweep leaves it alone. */
   heartbeat?(): Promise<void>;
+  /** Sealed draft (ZAMA_ENABLED): reads SealedDraft on Sepolia. Absent: a draft cannot be sealed. */
+  sealedDraft?: SealedDraftReader | null;
   log: Logger;
 }
 
@@ -257,6 +269,22 @@ export type V2CommandResult = { ok: true; left: number; tick: number } | { ok: f
 export type V2ControlError = 'not_live' | 'control_casual' | 'invalid_command' | 'not_controlling';
 
 export type V2ControlResult = { ok: true; agentId: string | null } | { ok: false; code: V2ControlError; message: string };
+
+/** Sealed draft: the simultaneous ban round (V2Match.sealDraft). */
+interface SealedRound {
+  /** When the window ends. */
+  by: number;
+  /** Each crew's pool, fixed when the round started (the on-chain indexes point into it). */
+  pools: Record<Team, V2DraftSkill[]>;
+  /** Crews picking on chain, with the EVM address each declared. */
+  sealers: Map<Team, string>;
+  /** Crews picking off chain: their bans (null: pass), held until the round ends. */
+  held: Map<Team, (string | null)[]>;
+  /** SealedDraft once its reveal is finalized. */
+  chain: SealedDraftState | null;
+  /** A chain read under way (one at a time). */
+  reading: Promise<void> | null;
+}
 
 export class V2Match {
   readonly matchId: string;
@@ -293,6 +321,8 @@ export class V2Match {
   private readonly bans: V2DraftBan[] = [];
   private draftTurn: Team | null = null;
   private draftBy = 0;
+  /** Sealed draft: the simultaneous ban round, once a crew asked for it (sealDraft). */
+  private sealedRound: SealedRound | null = null;
   private readonly tally: DebriefTally;
   /** Every frame sent, per view, for replay once the match has ended. */
   private readonly frames: Record<FrameView, V2Frame[]> = { A: [], B: [], watch: [] };
@@ -387,6 +417,7 @@ export class V2Match {
    * Only a skill in its pool (draftPool) may be banned.
    */
   ban(team: Team, skillId: string | null): V2BanResult {
+    if (this.phase === 'draft' && this.sealedRound) return this.heldBan(team, skillId);
     if (this.phase !== 'draft' || this.draftTurn !== team) return { ok: false, code: 'not_your_turn', message: 'it is not your ban' };
     let name: string | null = null;
     if (skillId !== null) {
@@ -420,16 +451,163 @@ export class V2Match {
 
   /** v2_draft for a crew: whose step it is, the time left, its pool and every ban so far. */
   draftMessage(team: Team): V2ServerMessage {
+    const r = this.sealedRound;
+    const by = r ? (this.bans.length ? 0 : r.by) : this.draftTurn ? this.draftBy : 0;
     return {
       type: 'v2_draft',
       matchId: this.matchId,
       turn: this.draftTurn,
       step: this.bans.length,
       steps: this.draftSteps,
-      stepMs: this.draftTurn ? Math.max(0, this.draftBy - this.deps.scheduler.now()) : 0,
-      pool: this.draftPool(team),
+      stepMs: by ? Math.max(0, by - this.deps.scheduler.now()) : 0,
+      pool: r && !this.bans.length ? r.pools[team] : this.draftPool(team),
       bans: this.bans.map((b) => ({ ...b })),
+      ...(r ? { sealed: this.sealedInfo(r) } : {}),
     };
+  }
+
+  // ---------- Sealed draft (SealedDraft on Sepolia) ----------
+
+  /**
+   * Sealed draft: `team` picks its bans on SealedDraft from EVM `address`. The first call turns the
+   * draft simultaneous for both crews: no more turns, one window of timing.sealedDraftMs, and each
+   * crew's pool is fixed as it stands (what the on-chain indexes point into). Only before any ban has
+   * landed, so nobody has seen a rival ban yet. Returns false when it is too late, or the crew
+   * already sent its bans off chain.
+   */
+  sealDraft(team: Team, address: string): boolean {
+    if (this.phase !== 'draft' || !this.deps.sealedDraft) return false;
+    let r = this.sealedRound;
+    if (!r) {
+      if (this.bans.length) return false;
+      r = {
+        by: this.deps.scheduler.now() + this.timing.sealedDraftMs,
+        pools: { A: this.draftPool('A'), B: this.draftPool('B') },
+        sealers: new Map(),
+        held: new Map(),
+        chain: null,
+        reading: null,
+      };
+      this.sealedRound = r;
+      this.draftTurn = null;
+    } else if (this.bans.length || r.held.has(team)) {
+      return false;
+    }
+    const first = !r.sealers.has(team);
+    r.sealers.set(team, address.toLowerCase());
+    if (first) {
+      for (const t of TEAMS) this.deps.send(t, this.draftMessage(t));
+      this.poke?.();
+    }
+    return true;
+  }
+
+  /**
+   * Sealed draft: reads SealedDraft and keeps the picks once the reveal is finalized (a crew's tab
+   * sends v2_draft_revealed; the end of the window reads once more). Resolves whether it is revealed.
+   */
+  async readSealedDraft(): Promise<boolean> {
+    const r = this.sealedRound;
+    const reader = this.deps.sealedDraft;
+    if (!r || !reader) return false;
+    if (r.chain) return true;
+    r.reading ??= reader
+      .read(this.matchId)
+      .then((state) => {
+        if (state.status === 'revealed' && !r.chain) {
+          r.chain = state;
+          if (!this.bans.length) for (const t of TEAMS) this.deps.send(t, this.draftMessage(t));
+          this.poke?.();
+        }
+      })
+      .catch((err: unknown) => this.deps.log.warn(`v2 match ${this.matchId}: could not read the sealed draft: ${(err as Error).message}`))
+      .finally(() => {
+        r.reading = null;
+      });
+    await r.reading;
+    return r.chain !== null;
+  }
+
+  /** The EVM address `team` declared for the sealed draft, if it picks on chain. */
+  draftSealedBy(team: Team): string | undefined {
+    return this.sealedRound?.sealers.get(team);
+  }
+
+  /** Sealed draft, a crew picking off chain: its bans are held (never shown to the rival) until the round ends. */
+  private heldBan(team: Team, skillId: string | null): V2BanResult {
+    const r = this.sealedRound!;
+    const picks = DEFAULTS.draft.bansPerSide;
+    if (this.bans.length) return { ok: false, code: 'not_your_turn', message: 'the draft is over' };
+    if (r.sealers.has(team)) return { ok: false, code: 'not_your_turn', message: 'your bans are sealed on chain' };
+    const held = r.held.get(team) ?? [];
+    if (held.length >= picks) return { ok: false, code: 'not_your_turn', message: 'your bans are in' };
+    if (skillId !== null && (!r.pools[team].some((s) => s.skillId === skillId) || held.includes(skillId))) {
+      return { ok: false, code: 'invalid_ban', message: 'that skill is not one the rival has equipped' };
+    }
+    // A pass ends the crew's bans.
+    const next = skillId === null ? [...held, ...Array<null>(picks - held.length).fill(null)] : [...held, skillId];
+    r.held.set(team, next);
+    if (next.length >= picks) for (const t of TEAMS) this.deps.send(t, this.draftMessage(t));
+    this.poke?.();
+    return { ok: true };
+  }
+
+  /** Whether `team`'s bans are in: revealed on chain, or all held off chain. */
+  private sealedIn(r: SealedRound, team: Team): boolean {
+    return r.sealers.has(team) ? r.chain !== null : (r.held.get(team)?.length ?? 0) >= DEFAULTS.draft.bansPerSide;
+  }
+
+  private sealedInfo(r: SealedRound): V2SealedDraftInfo {
+    return {
+      teams: TEAMS.filter((t) => r.sealers.has(t)),
+      poolSizes: [r.pools.A.length, r.pools.B.length],
+      picks: DEFAULTS.draft.bansPerSide,
+      in: TEAMS.filter((t) => this.sealedIn(r, t)),
+    };
+  }
+
+  /**
+   * The sealed round: waits until both crews are in or the window ends (one last chain read then),
+   * and lands every ban at once. A crew whose bans never came in (or did not check out against the
+   * chain) passes, flagged timedOut.
+   */
+  private async sealedDraft(): Promise<void> {
+    const r = this.sealedRound!;
+    const s = this.deps.scheduler;
+    const all = () => TEAMS.every((t) => this.sealedIn(r, t));
+    while (!all() && !this.stopReason) {
+      const left = r.by - s.now();
+      if (left <= 0) break;
+      await this.waitFor(all, left);
+    }
+    if (this.stopReason) return;
+    if (r.sealers.size && !r.chain) await this.readSealedDraft();
+    const picks = DEFAULTS.draft.bansPerSide;
+    for (const team of TEAMS) {
+      const got = this.sealedPicks(r, team);
+      for (let i = 0; i < picks; i++) {
+        const skill = got?.[i] ?? null;
+        this.bans.push({ team, step: this.bans.length, skillId: skill?.skillId ?? null, name: skill?.name ?? null, sealed: true, ...(got ? {} : { timedOut: true as const }) });
+      }
+    }
+  }
+
+  /** The skills `team` banned in the sealed round (null: its bans never came in). */
+  private sealedPicks(r: SealedRound, team: Team): (V2DraftSkill | null)[] | null {
+    const pool = r.pools[team];
+    const address = r.sealers.get(team);
+    if (!address) {
+      const held = r.held.get(team);
+      return held ? held.map((id) => pool.find((p) => p.skillId === id) ?? null) : null;
+    }
+    if (!r.chain) return null;
+    try {
+      return revealedDraftPicks(r.chain, team, address, pool.length, DEFAULTS.draft.bansPerSide).map((i) => pool[i]!);
+    } catch (err) {
+      if (!(err instanceof SealedDraftError)) throw err;
+      this.deps.log.warn(`v2 match ${this.matchId} ${team}: sealed draft refused (${err.message}); its bans pass`);
+      return null;
+    }
   }
 
   /** The skill ids the rival banned from `team`'s crew. */
@@ -449,7 +627,7 @@ export class V2Match {
   /** The ban phase: each step waits for its crew's ban, or passes when it runs out (or the crew has nothing to ban). */
   private async draft(): Promise<void> {
     this.phase = 'draft';
-    for (let step = 0; step < this.draftSteps; step++) {
+    for (let step = 0; step < this.draftSteps && !this.sealedRound; step++) {
       const turn = TEAMS[step % TEAMS.length]!;
       if (!this.draftPool(turn).length) {
         this.bans.push({ team: turn, step, skillId: null, name: null });
@@ -458,10 +636,16 @@ export class V2Match {
       this.draftTurn = turn;
       this.draftBy = this.deps.scheduler.now() + this.timing.draftStepMs;
       for (const t of TEAMS) this.deps.send(t, this.draftMessage(t));
-      await this.waitFor(() => this.bans.length > step, this.timing.draftStepMs);
+      await this.waitFor(() => this.bans.length > step || this.sealedRound !== null, this.timing.draftStepMs);
       if (this.stopReason) return;
+      // A crew asked for a sealed draft before this step was answered: the turns stop here.
+      if (this.sealedRound) break;
       if (this.bans.length <= step) this.bans.push({ team: turn, step, skillId: null, name: null, timedOut: true });
       this.draftTurn = null;
+    }
+    if (this.sealedRound) {
+      await this.sealedDraft();
+      if (this.stopReason) return;
     }
     for (const t of TEAMS) Object.assign(this.setup.sides[t], this.withoutBans(t, this.setup.sides[t]));
     for (const t of TEAMS) this.deps.send(t, this.draftMessage(t));
