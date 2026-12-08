@@ -5,6 +5,8 @@
 // holder presses Reveal, signs an EIP-712 user-decrypt request (once per session, see RevealSession) and
 // the Zama KMS re-encrypts it to a key that lives in this tab. "Share 🔒" shows this one balance to one
 // address (disclosure.ts). "Get test credits" calls the token's rate-limited faucet.
+// While the Zama network is slow or down (useZamaNetwork), a line says so, so a slow reveal reads as
+// the network and not as a broken button.
 import { StaleChainError, isStaleRevert } from '@skirm/shared';
 import { Button, Icon } from '@skirm/ui';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -16,6 +18,7 @@ import { readAfter } from '@/lib/zama/fresh';
 import { claimFaucet, creditsAddress, formatWait, readBalanceHandle, readFaucet, shortAddress, type FaucetStatus } from './credits';
 import s from './credits.module.css';
 import { WhoCanSee } from '@/features/zama/privacy/WhoCanSee';
+import { useZamaNetwork } from '@/features/zama/status/useZamaStatus';
 import { ShareValue } from '@/features/zama/disclosure/ShareValue';
 import { RevealSession, useHideOnLock } from '@/features/zama/privacy/RevealSession';
 
@@ -42,6 +45,7 @@ export function CSkirmBalance() {
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
   const deployed = zamaConfig.contracts.credits !== null;
+  const network = useZamaNetwork();
 
   const handleRef = useRef<Handle | null>(null);
   // Lock (or an account / chain switch) hides the balance again.
@@ -131,6 +135,7 @@ export function CSkirmBalance() {
 
   const wait = faucet ? formatWait(faucet.availableAt, now) : null;
   const onSepolia = conn?.chainId === zamaConfig.chainId;
+  const notice = network.notice(busy === 'reveal' || busy === 'faucet');
 
   return (
     <section aria-labelledby="zama-cskirm" className={s.card} data-testid="zama-cskirm" data-tour="cskirm">
@@ -204,6 +209,11 @@ export function CSkirmBalance() {
           </div>
         </>
       )}
+      {notice && deployed && conn && onSepolia ? (
+        <p className={s.note} role="status" data-testid="zama-network-notice">
+          {notice}
+        </p>
+      ) : null}
       {error ? (
         <p className={s.error} role="alert" data-testid="zama-error">
           {error}

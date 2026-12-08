@@ -15,6 +15,7 @@ import type {
   BackingTxReader,
   BadgeMinter,
   BenchmarkJobData,
+  ZamaHealthMonitor,
   CosmeticsChain,
   DepositVerifier,
   DripDeps,
@@ -155,6 +156,8 @@ export interface ApiDeps {
    * a sealed tournament is refused with 404 `sealed_disabled`.
    */
   sealedTournaments?: SealedTournamentOperator;
+  /** Zama network health for GET /zama/health (ZAMA_ENABLED). Absent: the route answers 404. */
+  zamaHealth?: Pick<ZamaHealthMonitor, 'report'>;
   /** Benchmarks queued at mint and buyers' trials (the worker plays them). */
   benchmarkQueue: BenchmarkQueue;
   /** Daily model spend for GET /ops/stats (absent: the route reports it as unavailable). */

@@ -34,3 +34,4 @@ export * from './cosmetic-drops';
 export * from './zama-badges';
 export * from './secret-missions';
 export * from './sealed-tournament';
+export * from './zama-health';

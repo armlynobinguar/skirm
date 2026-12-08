@@ -4,7 +4,8 @@
 // content never shows through behind them. Tabs carry a code-drawn icon (AkIcon) and a serial code
 // (PLY·01 to DOC·06). Groups: Back, logo and a crumb naming the screen; the nav; and the toggles with
 // the account badge last (AccountDock.tsx: handle and credits; a click opens the card with network,
-// credits, wallet and Elo). Under 720px the six tabs fold into a Menu button that drops them as a
+// credits, wallet and Elo), with the Zama status chip just before it (behind NEXT_PUBLIC_ZAMA_ENABLED:
+// the live health of the Sepolia RPC, the relayer and the KMS). Under 720px the six tabs fold into a Menu button that drops them as a
 // list, and the toggles show their icon only. Every screen except S01 renders it via AppShell.
 import { AkIcon, Logo, type AkIconName } from '@skirm/ui';
 import Link from 'next/link';
@@ -14,6 +15,7 @@ import { usePreferences } from '@/lib/preferences';
 import { navGroupOf, routes, screenOf, type NavGroup } from '@/lib/routes';
 import { sfxEngine, useSfx } from '@/lib/sfx';
 import { AccountDock } from './AccountDock';
+import { ZamaStatusSlot } from '@/features/zama/status/ZamaStatusSlot';
 import { notesStore, useNotesOpen } from './notes';
 import { matchBack } from '@/lib/match-origin';
 import { config } from '@/lib/config';
@@ -176,6 +178,7 @@ export function TopBar() {
             <span className="app-topbar-toggle-label">Notes</span>
           </button>
         ) : null}
+        <ZamaStatusSlot />
         <AccountDock />
       </div>
     </header>
