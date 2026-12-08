@@ -14,7 +14,7 @@ import { FhevmType } from "@fhevm/hardhat-plugin";
 import { time } from "@nomicfoundation/hardhat-network-helpers";
 import type { HardhatEthersSigner } from "@nomicfoundation/hardhat-ethers/signers";
 import { expect } from "chai";
-import { Contract } from "ethers";
+import { Contract, type Signer } from "ethers";
 import { ethers, fhevm } from "hardhat";
 
 import type { ConfidentialSkirmCredits, PrivateLadder, SkillAuction } from "../types";
@@ -39,7 +39,7 @@ describe("Selective disclosure (ACL.allow from the holder's wallet)", function (
   let acl: Contract;
 
   /** Whether `who` can user-decrypt `handle` against `contract` (the relayer's ACL checks, on the mock). */
-  async function canRead(type: FhevmType.euint16 | FhevmType.euint64, handle: string, contract: string, who: HardhatEthersSigner) {
+  async function canRead(type: FhevmType.euint16 | FhevmType.euint64, handle: string, contract: string, who: Signer) {
     try {
       return { ok: true as const, value: await fhevm.userDecryptEuint(type, handle, contract, who) };
     } catch {
@@ -126,7 +126,11 @@ describe("Selective disclosure (ACL.allow from the holder's wallet)", function (
 
       await (await acl.connect(alice).getFunction("allow")(handle, bob.address)).wait();
       expect(await canRead(FhevmType.euint64, handle, address, bob)).to.deep.eq({ ok: true, value: FAUCET });
-      expect((await canRead(FhevmType.euint64, handle, address, carol)).ok).to.eq(false);
+      // A brand-new wallet as the stranger: the mock derives handles deterministically, so a fresh faucet
+      // balance has the same handle in every deployment, and a signer that claimed the faucet in another
+      // test file (SealedTournament's players include carol) already holds access to it.
+      const stranger = ethers.Wallet.createRandom().connect(ethers.provider);
+      expect((await canRead(FhevmType.euint64, handle, address, stranger)).ok).to.eq(false);
 
       // A transfer writes a new balance handle; the grant does not follow it.
       const enc = await fhevm.createEncryptedInput(address, alice.address).add64(10n * UNIT).encrypt();
