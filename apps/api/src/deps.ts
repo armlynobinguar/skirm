@@ -26,6 +26,7 @@ import type {
   RentalVerifier,
   RentalsReader,
   MarketTxVerifier,
+  SealedTournamentOperator,
   Minter,
   OwnershipReader,
   ServerConfig,
@@ -149,6 +150,12 @@ export interface ApiDeps {
    * Absent: the /zama/secret-mission routes answer 404.
    */
   secretMissions?: SecretMissionReader;
+  /**
+   * Sealed tournament seeding on Sepolia (ZAMA_ENABLED, SealedTournament deployed, the operator key
+   * set): creates sealed tournaments on chain, draws their seed and records their results. Absent:
+   * a sealed tournament is refused with 404 `sealed_disabled`.
+   */
+  sealedTournaments?: SealedTournamentOperator;
   /**
    * Gas-sponsored first transactions (EIP-7702, docs/gas-sponsorship.md): only with ZAMA_ENABLED,
    * ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS. Absent: /zama/sponsor says it is off and
