@@ -26,4 +26,5 @@ export * from './zama/badges';
 export * from './zama/sealed-polls';
 export * from './zama/secret-missions';
 export * from './zama/sealed-tournament';
+export * from './zama/health';
 export * from './zama/skill-royalties';

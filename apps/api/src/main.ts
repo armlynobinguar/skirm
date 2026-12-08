@@ -17,6 +17,7 @@ import {
   createRentalsReader,
   createSecretMissionReader,
   createSealedTournamentOperator,
+  createZamaHealthMonitor,
   createNearAdapters,
   createQueue,
   createRedis,
@@ -69,6 +70,7 @@ async function main(): Promise<void> {
   const sealedRentals = createRentalsReader(process.env);
   const secretMissions = createSecretMissionReader(process.env);
   const sealedTournaments = createSealedTournamentOperator(process.env);
+  const zamaHealth = createZamaHealthMonitor(process.env);
   const deps: ApiDeps = {
     config: {
       ...config,
@@ -125,6 +127,8 @@ async function main(): Promise<void> {
     ...(secretMissions ? { secretMissions } : {}),
     // Sealed tournament seeding: only with ZAMA_ENABLED, SealedTournament deployed and the operator key.
     ...(sealedTournaments ? { sealedTournaments } : {}),
+    // Zama network health (GET /zama/health): only with ZAMA_ENABLED.
+    ...(zamaHealth ? { zamaHealth } : {}),
     benchmarkQueue,
     costs: new RedisDailyCosts(readRedis),
     // Hot public reads (ladders, seasons, market, tournaments, community maps) for a few seconds.
