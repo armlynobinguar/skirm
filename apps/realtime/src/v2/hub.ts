@@ -83,6 +83,7 @@ import { DEFAULT_V2_TIMING, TEAMS, V2Match, crewLimitOf, type V2BanError, type V
 import { CosmeticDropSync } from './drops';
 import { PrivateLadderSync } from './ladder';
 import { SecretMissionSync } from './missions';
+import type { SkillRoyaltySync } from './royalties';
 import { MatchMarkets } from './predictions';
 import type { V2FrameStore } from './replay';
 
@@ -178,6 +179,8 @@ export interface V2HubDeps {
   drops?: CosmeticDropSync | null;
   /** Secret missions (ZAMA_ENABLED, operator key set): each stored ranked match's metric is submitted on chain. Absent: none. */
   missions?: SecretMissionSync | null;
+  /** Skill royalties (ZAMA_ENABLED, SkillRoyalties deployed, operator key set): a ranked win accrues its writers' cSKIRM. Absent: none. */
+  royalties?: SkillRoyaltySync | null;
   log: Logger;
 }
 
@@ -1173,6 +1176,7 @@ export class V2Hub {
     this.reportLadder(end, match, stored, settled);
     this.grantDrop(end, match, stored);
     this.submitMissions(end, match, stored ? row : null);
+    this.accrueRoyalties(end, match, stored);
     if (end.result && !stored) {
       log.error(`v2 match ${end.matchId}: result not stored (${row ? `row is ${row.status}` : 'record failed'}), ending it void`);
       this.campaignMatches.delete(end.matchId);
@@ -1299,6 +1303,20 @@ export class V2Hub {
     this.track(drops.afterRankedWin(end.matchId, match.setup.sides[end.result.winner].accountId));
   }
 
+  /**
+   * A stored ranked win accrues confidential royalties in the background: each equipped skill of the
+   * winning crew that played earns its writer (with a linked EVM address) cSKIRM on SkillRoyalties.
+   */
+  private accrueRoyalties(end: V2MatchEnd, match: V2Match, stored: boolean): void {
+    const royalties = this.deps.royalties;
+    if (!royalties || !match.setup.ranked || !stored || !end.result || end.result.winner === 'draw') return;
+    const side = match.setup.sides[end.result.winner];
+    const skills = (side.skillKeys ?? []).flat();
+    if (!skills.length) return;
+    const sealed = !!match.sealedBy('A') && !!match.sealedBy('B');
+    this.track(royalties.afterWin({ matchId: end.matchId, winnerId: side.accountId, skills, sealed }));
+  }
+
   /** A campaign match's result for its player; a cleared chapter grants its rewards (logged, never fatal). */
   private async recordCampaign(matchId: string, c: { accountId: string; missionId: string }, result: MatchResult): Promise<void> {
     const { repos, log } = this.deps;
@@ -1367,6 +1385,7 @@ export class V2Hub {
     this.deps.ladder?.stop();
     this.deps.drops?.stop();
     this.deps.missions?.stop();
+    this.deps.royalties?.stop();
     this.matchmaker.stop();
     this.matchmaker.clear();
     for (const a of [...this.waitingIn.keys()]) this.unready(a);

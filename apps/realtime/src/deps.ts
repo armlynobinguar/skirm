@@ -5,7 +5,7 @@ import type { V2Brain } from '@skirm/decision-engine/v2';
 import type { MapDefV2 } from '@skirm/engine/v2';
 import type { ModelChoice } from '@skirm/shared';
 import type { V2Timing } from './v2/match';
-import type { DropGranter, ExternalTurnStore, LadderOperator, MatchSettler, SecretMissionOperator, PredictionOperator, RegistryJobData, SealedDraftReader, SealedMatchReader, ServerConfig, Vault } from '@skirm/server';
+import type { DropGranter, ExternalTurnStore, LadderOperator, MatchSettler, SecretMissionOperator, PredictionOperator, RegistryJobData, RoyaltyOperator, SealedDraftReader, SealedMatchReader, ServerConfig, Vault } from '@skirm/server';
 import type { WebhookPost } from './v2/external';
 import type { PubSub } from './pubsub';
 import type { QueueTiming, Scheduler } from './timing';
@@ -66,6 +66,8 @@ export interface RealtimeDeps {
   cosmeticDrops?: DropGranter | null;
   /** Secret missions (ZAMA_ENABLED, ZAMA_OPERATOR_PRIVATE_KEY): each ranked match's metric is submitted, encrypted. */
   secretMissions?: SecretMissionOperator | null;
+  /** Skill royalties (ZAMA_ENABLED, ZAMA_OPERATOR_PRIVATE_KEY, SkillRoyalties deployed): ranked wins accrue writers' cSKIRM. */
+  skillRoyalties?: RoyaltyOperator | null;
   /**
    * The private ladder's pairing check (ZAMA_LADDER_MATCHMAKING=1): isCloseMatch before two linked
    * ranked searches pair, `timeoutMs` (ZAMA_LADDER_CHECK_TIMEOUT_MS) before pairing without it.

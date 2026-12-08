@@ -10,6 +10,7 @@
 //   test run: the benchmark and buyers' trials are the proof.
 //   NEAR off (config.near.enabled false, the default): minting needs no wallet and only locks the
 //   version and queues the benchmark (the api's minter is a no-op); no royalty field, no token id.
+//   With NEXT_PUBLIC_ZAMA_ENABLED a minted version shows its confidential cSKIRM royalties (Zama).
 // - A save that fails keeps the text in this browser's localStorage (UI/UX Spec States, editors),
 //   keyed by account id + skill id, so another account signed in on the same browser never gets it
 //   restored (the "new" key would otherwise be shared). No account id known: nothing is kept.
@@ -32,6 +33,7 @@ import { useSession } from '@/lib/auth/session';
 import { config } from '@/lib/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
+import { ZamaRoyaltiesSlot } from '@/features/zama/royalties/ZamaRoyaltiesSlot';
 import { ConnectWalletModal } from './ConnectWalletModal';
 import {
   ACTION_UNLOCK,
@@ -441,6 +443,8 @@ function Editor({ skill, owner }: { skill: SkillWithText | null; owner: string |
           </section>
 
           <MintPanel skill={skill} dirty={dirty} form={form} setRoyalty={(v) => set('royalty', v)} royaltyError={shown.royalty} />
+          {/* Confidential royalties in cSKIRM (Zama): once minted, this version earns when it helps a holder win ranked. */}
+          {skill && !skill.accountBound && skill.status !== 'Draft' ? <ZamaRoyaltiesSlot skill={{ id: skill.id, version: skill.version }} /> : null}
         </aside>
       </div>
     </form>

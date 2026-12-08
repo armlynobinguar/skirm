@@ -14,6 +14,7 @@ import {
   createLadderOperator,
   createSecretMissionOperator,
   createMatchSettler,
+  createRoyaltyOperator,
   createPredictionOperator,
   createSealedDraftReader,
   createSealedMatchReader,
@@ -103,6 +104,9 @@ async function bootstrap(): Promise<void> {
     // Secret missions (ZAMA_ENABLED, SecretMissions deployed, the same operator key): each stored ranked
     // match's metric is encrypted and submitted for players with a linked address. Null when off.
     secretMissions: createSecretMissionOperator(process.env, log),
+    // Confidential skill royalties (ZAMA_ENABLED, SkillRoyalties deployed, the same operator key): a
+    // ranked win accrues cSKIRM to the writers of the winning crew's skills. Null when off.
+    skillRoyalties: createRoyaltyOperator(process.env, log),
     log,
   };
 
