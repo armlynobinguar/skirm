@@ -25,3 +25,4 @@ export * from './zama/season-prizes';
 export * from './zama/badges';
 export * from './zama/sealed-polls';
 export * from './zama/secret-missions';
+export * from './zama/sealed-tournament';

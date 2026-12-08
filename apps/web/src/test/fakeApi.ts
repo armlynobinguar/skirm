@@ -100,6 +100,7 @@ const METHODS: (keyof ApiClient)[] = [
   'joinTournament',
   'leaveTournament',
   'cancelTournament',
+  'seedTournament',
   'v2Highlights',
   'createReplayShare',
   'replayShares',

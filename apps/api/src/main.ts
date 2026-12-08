@@ -16,6 +16,7 @@ import {
   createZamaBadgeMinter,
   createRentalsReader,
   createSecretMissionReader,
+  createSealedTournamentOperator,
   createNearAdapters,
   createQueue,
   createRedis,
@@ -67,6 +68,7 @@ async function main(): Promise<void> {
   const zamaBadges = createZamaBadgeMinter(process.env);
   const sealedRentals = createRentalsReader(process.env);
   const secretMissions = createSecretMissionReader(process.env);
+  const sealedTournaments = createSealedTournamentOperator(process.env);
   const deps: ApiDeps = {
     config: {
       ...config,
@@ -121,6 +123,8 @@ async function main(): Promise<void> {
     ...(sealedRentals ? { sealedRentals } : {}),
     // Secret missions on Sepolia: only with ZAMA_ENABLED and SecretMissions deployed.
     ...(secretMissions ? { secretMissions } : {}),
+    // Sealed tournament seeding: only with ZAMA_ENABLED, SealedTournament deployed and the operator key.
+    ...(sealedTournaments ? { sealedTournaments } : {}),
     benchmarkQueue,
     costs: new RedisDailyCosts(readRedis),
     // Hot public reads (ladders, seasons, market, tournaments, community maps) for a few seconds.
