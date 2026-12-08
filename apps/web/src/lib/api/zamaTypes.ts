@@ -101,3 +101,34 @@ export interface SealedRentalPass {
   matchId: string | null;
   createdAt: string;
 }
+
+/** One day's secret mission (apps/api secret-missions.controller.ts). N stays null until the reveal. */
+export type SecretMissionView =
+  | { day: number; set: false }
+  | {
+      day: number;
+      set: true;
+      kind: 'goal_rounds' | 'quiet_win' | 'win_margin';
+      op: 'le' | 'eq';
+      /** The type text, "N = 🔒" before the reveal. */
+      title: string;
+      /** When the day ends and the reveal opens (ISO). */
+      endsAt: string;
+      revealed: boolean;
+      target: number | null;
+      completions: number | null;
+      submissions: number;
+    };
+
+export interface SecretMissionBoard {
+  /** The SecretMissions address (lower-case). */
+  contract: string;
+  today: SecretMissionView;
+  yesterday: SecretMissionView;
+}
+
+export interface SecretMissionClaim {
+  day: number;
+  rewardCredits: number;
+  allowanceLeft: number;
+}

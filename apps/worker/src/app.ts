@@ -11,6 +11,7 @@ import {
   RedisCostStore,
   createAuctionReader,
   createBenchmarkSeeder,
+  createSecretMissionOperator,
   createNearAdapters,
   createPollOperator,
   createSeasonPrizesOperator,
@@ -40,6 +41,7 @@ import {
 import { decayConfigFrom, processRankedDecay, type DecayConfig } from './ranked-processor';
 import { processRegistry } from './registry-processor';
 import { processSeasonTick } from './season-processor';
+import { missionPollMs, startSecretMissionPoller } from './secret-missions';
 import { seedOfficialSkills } from './seed';
 import { processTournamentTick } from './tournament-processor';
 import { sweepWorkerHolds } from './hold-sweep';
@@ -217,6 +219,9 @@ export async function startWorkerApp(
   // "Skill of the week" poll, opened, closed and finalized as the operator.
   const pollOperator = createPollOperator(env, { warn: (m) => logger.warn(m) });
   const stopPolls = pollOperator ? startPollPoller(deps, pollOperator, pollsIntervalMs(env)) : null;
+  // Secret missions (ZAMA_ENABLED, SecretMissions deployed, operator key): open today's, reveal yesterday's.
+  const missionOperator = createSecretMissionOperator(env, { warn: (m) => logger.warn(m) });
+  const stopMissions = missionOperator ? startSecretMissionPoller(deps, missionOperator, missionPollMs(env)) : null;
   if (brain.kind === 'greedy')
     logger.warn(
       'benchmarks and trials need a model key (LLM_API_KEY): they end needs_model',
@@ -231,6 +236,7 @@ export async function startWorkerApp(
     sealedPolls: pollOperator ? pollOperator.address : 'off',
     benchmarkSeeds: benchmarkSeeder ? benchmarkSeeder.address : 'keyed',
     seasonPrizes: seasonPrizes ? seasonPrizes.address : 'off',
+    secretMissions: missionOperator ? missionOperator.address : 'off',
   });
 
   // Official starter skills for the market (idempotent, advisory-locked across workers). In the
@@ -255,6 +261,7 @@ export async function startWorkerApp(
       await seeding;
       await stopAuctions?.();
       await stopPolls?.();
+      await stopMissions?.();
       const graceful = Promise.all(workers.map((w) => w.close()));
       let timer: ReturnType<typeof setTimeout> | undefined;
       const timedOut = await Promise.race([
