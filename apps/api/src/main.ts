@@ -16,6 +16,7 @@ import {
   createZamaBadgeMinter,
   createRentalsReader,
   createSecretMissionReader,
+  createSealedTournamentOperator,
   createZamaHealthMonitor,
   createNearAdapters,
   createQueue,
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
   const zamaBadges = createZamaBadgeMinter(process.env);
   const sealedRentals = createRentalsReader(process.env);
   const secretMissions = createSecretMissionReader(process.env);
+  const sealedTournaments = createSealedTournamentOperator(process.env);
   const zamaHealth = createZamaHealthMonitor(process.env);
   const deps: ApiDeps = {
     config: {
@@ -123,6 +125,8 @@ async function main(): Promise<void> {
     ...(sealedRentals ? { sealedRentals } : {}),
     // Secret missions on Sepolia: only with ZAMA_ENABLED and SecretMissions deployed.
     ...(secretMissions ? { secretMissions } : {}),
+    // Sealed tournament seeding: only with ZAMA_ENABLED, SealedTournament deployed and the operator key.
+    ...(sealedTournaments ? { sealedTournaments } : {}),
     // Zama network health (GET /zama/health): only with ZAMA_ENABLED.
     ...(zamaHealth ? { zamaHealth } : {}),
     benchmarkQueue,

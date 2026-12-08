@@ -26,6 +26,7 @@ import type {
   RentalVerifier,
   RentalsReader,
   MarketTxVerifier,
+  SealedTournamentOperator,
   Minter,
   OwnershipReader,
   ServerConfig,
@@ -149,6 +150,12 @@ export interface ApiDeps {
    * Absent: the /zama/secret-mission routes answer 404.
    */
   secretMissions?: SecretMissionReader;
+  /**
+   * Sealed tournament seeding on Sepolia (ZAMA_ENABLED, SealedTournament deployed, the operator key
+   * set): creates sealed tournaments on chain, draws their seed and records their results. Absent:
+   * a sealed tournament is refused with 404 `sealed_disabled`.
+   */
+  sealedTournaments?: SealedTournamentOperator;
   /** Zama network health for GET /zama/health (ZAMA_ENABLED). Absent: the route answers 404. */
   zamaHealth?: Pick<ZamaHealthMonitor, 'report'>;
   /** Benchmarks queued at mint and buyers' trials (the worker plays them). */

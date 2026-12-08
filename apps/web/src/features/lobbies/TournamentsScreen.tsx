@@ -4,7 +4,7 @@
 // an optional prize pool of the creator's paid credits, spent at once and paid to the top four
 // (60 / 25 / 7.5 / 7.5 %). The bracket starts by itself when the last place is taken, seeded by Elo.
 import { Button, TextField, fmt } from '@skirm/ui';
-import { TOURNAMENT, TOURNAMENT_SIZES, type TournamentSize } from '@skirm/shared';
+import { SEALED_TOURNAMENT, TOURNAMENT, TOURNAMENT_SIZES, type TournamentSize } from '@skirm/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -17,6 +17,7 @@ import { useToast } from '@/components/toast/ToastProvider';
 import { useSession } from '@/lib/auth/session';
 import type { LobbySettings } from '@/lib/api/lobbyTypes';
 import { qk, useMe } from '@/lib/api/queries';
+import { zamaConfig } from '@/lib/zama/config';
 import { routes } from '@/lib/routes';
 import { useApi } from '@/lib/services';
 import s from '@/features/pvp/pvp.module.css';
@@ -53,7 +54,8 @@ export function TournamentsScreen() {
                           <b>{t.name}</b>{' '}
                           <span className={l.muted}>
                             {t.entrants}/{t.size} · {t.status}
-                            {t.prizePool ? ` · ${fmt(t.prizePool)} credits` : ''} · {settingsLine(t)}
+                            {t.prizePool ? ` · ${fmt(t.prizePool)} credits` : ''}
+                            {t.sealed ? ` · sealed seeding 🔒${t.entryFee ? ` · entry ${fmt(t.entryFee)} cSKIRM` : ''}` : ''} · {settingsLine(t)}
                             {t.joined ? ' · you are in' : ''}
                           </span>
                         </span>
@@ -101,9 +103,14 @@ function CreateTournament() {
   const [settings, setSettings] = useState<LobbySettings>(DEFAULT_LOBBY_SETTINGS);
   const [pool, setPool] = useState(0);
   const [join, setJoin] = useState(true);
+  const [sealed, setSealed] = useState(false);
+  const [entryFee, setEntryFee] = useState(10);
   const paid = me.data?.credits.balance ?? 0;
   const create = useMutation({
-    mutationFn: () => api.createTournament({ name: name.trim(), size, ...settings, prizePool: pool, join }),
+    mutationFn: () =>
+      api.createTournament(
+        sealed ? { name: name.trim(), size, ...settings, sealed: true, entryFee, join: false } : { name: name.trim(), size, ...settings, prizePool: pool, join },
+      ),
     onSuccess: (t) => {
       void qc.invalidateQueries({ queryKey: qk.tournaments.all });
       void qc.invalidateQueries({ queryKey: qk.me });
@@ -111,7 +118,7 @@ function CreateTournament() {
     },
     onError: (e) => toast.error(e),
   });
-  const short = pool > paid;
+  const short = !sealed && pool > paid;
   return (
     <section className={s.card} aria-labelledby="t-new">
       <h2 className={s.h3} id="t-new">
@@ -136,27 +143,52 @@ function CreateTournament() {
           </select>
         </label>
         <LobbySettingsForm value={settings} onChange={setSettings} testPrefix="t-new" />
-        <TextField
-          label="Prize pool (paid credits)"
-          type="number"
-          min={0}
-          max={TOURNAMENT.maxPrizePool}
-          value={String(pool)}
-          onChange={(e) => setPool(Math.max(0, Math.min(TOURNAMENT.maxPrizePool, Math.floor(Number(e.target.value) || 0))))}
-          hint={`Spent now from your ${fmt(paid)} paid credits; split ${PRIZE_SPLIT_TEXT}. Returned if you cancel before it starts.`}
-          error={short ? 'More than your paid balance.' : undefined}
-          data-testid="t-pool"
-        />
-        {pool > 0 ? (
+        {zamaConfig.enabled ? (
+          <label className={l.check}>
+            <input type="checkbox" checked={sealed} onChange={(e) => setSealed(e.target.checked)} data-testid="t-sealed" /> Sealed seeding on Sepolia 🔒
+          </label>
+        ) : null}
+        {sealed ? (
+          <>
+            <TextField
+              label="Entry fee (cSKIRM)"
+              type="number"
+              min={0}
+              max={SEALED_TOURNAMENT.maxEntryFee}
+              value={String(entryFee)}
+              onChange={(e) => setEntryFee(Math.max(0, Math.min(SEALED_TOURNAMENT.maxEntryFee, Math.floor(Number(e.target.value) || 0))))}
+              hint="Each player pays it from their wallet by confidential transfer. The pool pays 70% to the champion, 30% to the runner-up."
+              data-testid="t-entry-fee"
+            />
+            <p className={s.note} data-testid="t-sealed-note">
+              The bracket comes from a seed drawn with FHE randomness on chain after the last seat is taken, opened with a KMS proof: nobody, skirm included, can pick it. Players join from their wallet.
+            </p>
+          </>
+        ) : (
+          <TextField
+            label="Prize pool (paid credits)"
+            type="number"
+            min={0}
+            max={TOURNAMENT.maxPrizePool}
+            value={String(pool)}
+            onChange={(e) => setPool(Math.max(0, Math.min(TOURNAMENT.maxPrizePool, Math.floor(Number(e.target.value) || 0))))}
+            hint={`Spent now from your ${fmt(paid)} paid credits; split ${PRIZE_SPLIT_TEXT}. Returned if you cancel before it starts.`}
+            error={short ? 'More than your paid balance.' : undefined}
+            data-testid="t-pool"
+          />
+        )}
+        {!sealed && pool > 0 ? (
           <p className={s.note} data-testid="t-prizes">
             {prizePreview(pool)
               .map((p) => `${p.place} ${fmt(p.credits)}`)
               .join(' · ')}
           </p>
         ) : null}
-        <label className={l.check}>
-          <input type="checkbox" checked={join} onChange={(e) => setJoin(e.target.checked)} data-testid="t-join" /> I play in it
-        </label>
+        {sealed ? null : (
+          <label className={l.check}>
+            <input type="checkbox" checked={join} onChange={(e) => setJoin(e.target.checked)} data-testid="t-join" /> I play in it
+          </label>
+        )}
         <Button type="submit" variant="primary" disabled={!name.trim() || short || create.isPending} data-testid="t-create">
           Make the tournament ▸
         </Button>
