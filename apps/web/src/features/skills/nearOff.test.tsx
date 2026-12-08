@@ -25,6 +25,10 @@ vi.mock('@/features/zama/auctions/ZamaAuctionSlots', () => ({
   ZamaSkillAuctionSlot: ({ canStart }: { canStart: boolean }) => <div data-testid="zama-skill-auction-slot" data-can-start={String(canStart)} />,
 }));
 
+vi.mock('@/features/zama/royalties/ZamaRoyaltiesSlot', () => ({
+  ZamaRoyaltiesSlot: ({ skill }: { skill?: { id: string; version: number } }) => <div data-testid="zama-royalties-slot" data-skill={skill ? `${skill.id}:${skill.version}` : ''} />,
+}));
+
 afterEach(() => window.history.replaceState(null, '', '/'));
 
 const noNear = () => {
@@ -117,5 +121,34 @@ describe('NEAR off', () => {
     expect(screen.queryByTestId('m01-connect-wallet')).not.toBeInTheDocument();
     expect(await screen.findByText('Dam First is minted')).toBeInTheDocument();
     noNear();
+  });
+
+  it('My skills: the confidential royalties card on the written tab instead of NEAR royalties', async () => {
+    const { user } = renderWithProviders(<MySkillsScreen />, {
+      handle: 'ada',
+      api: { me: async () => meFixture(), skills: async () => [skillRowFixture({ status: 'Minted' } as never)] },
+    });
+    await screen.findByTestId(`s07-skill-row-${SKILL_ID}`);
+    expect(screen.getByTestId('zama-royalties-slot')).toHaveAttribute('data-skill', '');
+    await user.click(screen.getByRole('tab', { name: /Owned/ }));
+    expect(screen.queryByTestId('zama-royalties-slot')).not.toBeInTheDocument();
+    noNear();
+  });
+
+  it('editor: a minted version shows its confidential royalties, a draft does not', async () => {
+    renderWithProviders(<SkillEditorScreen skillId={SKILL_ID} />, {
+      handle: 'ada',
+      api: base({ skill: async () => skillWithTextFixture({ status: 'Minted', tokenId: `${SKILL_ID}:1` } as never) }),
+    });
+    await screen.findByTestId('s08-prompt');
+    expect(screen.getByTestId('zama-royalties-slot')).toHaveAttribute('data-skill', `${SKILL_ID}:1`);
+    expect(screen.queryByTestId('s08-royalty')).not.toBeInTheDocument();
+    noNear();
+  });
+
+  it('editor: no royalties card on a draft', async () => {
+    renderWithProviders(<SkillEditorScreen skillId={SKILL_ID} />, { handle: 'ada', api: base() });
+    await screen.findByTestId('s08-prompt');
+    expect(screen.queryByTestId('zama-royalties-slot')).not.toBeInTheDocument();
   });
 });

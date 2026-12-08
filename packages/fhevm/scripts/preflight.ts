@@ -39,6 +39,7 @@ async function main(): Promise<void> {
     SealedDraft: [],
     SecretMissions: [placeholder],
     SealedTournament: [placeholder, placeholder],
+    SkillRoyalties: [placeholder, placeholder, [1_000_000n, 2_000_000n]],
   };
   let total = 0n;
   for (const name of EXPORTED_CONTRACTS) {

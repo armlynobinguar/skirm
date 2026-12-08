@@ -13,6 +13,7 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `SkillAuction` | Sealed-bid (second-price) auctions of skill versions on the Exchange, paid in cSKIRM: bids are escrowed ciphertexts, the top two are tracked under FHE, only the winner and the clearing price are ever decrypted, and losing bids are refunded confidentially. See below. |
 | `BenchmarkSeeds` | Hidden benchmark seeds for minted skill versions: the operator commits a version's prompt hash, which draws an encrypted seed only the operator can read; the results hash is posted before the seed opens, and the seed is revealed with a KMS proof (or forced open by anyone after a deadline). See below. |
 | `SkirmBadges` | Deployed at [`0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8`](https://sepolia.etherscan.io/address/0xdA7E50c8c058249Fcc8903D3eE18EBddb1eB8CF8), not wired in yet. Soulbound achievement badges (ERC-721 that never moves, ERC-5192 `locked`): "player X earned badge Y" is public, the stat behind it (exact wins, streak, fastest goal) is an encrypted `euint32` only the holder can decrypt and may share with one other address. Minted by the operator (the api) once per player and badge. See below. |
+| `SkillRoyalties` (**not deployed yet**) | Confidential skill royalties in cSKIRM: when a skill helps its holder win a ranked match, its writer accrues an encrypted amount from a pool funded by SkillAuction's fee and top-ups, and claims it by confidential transfer. Everyone sees that a writer earned and claimed; only the writer sees how much. See below. |
 | `MatchPredictions` | Confidential spectator predictions on live matches in cSKIRM: the side and the stake are ciphertexts, the pool split stays hidden until the close at tick 30, only the two totals are opened (with a KMS proof) and each winner's pro-rata payout is computed and paid under FHE. A sealed match's winner is read from SkirmMatch. See below. |
 | `PrivateLadder` | An encrypted rating ladder: each player's exact rating is a ciphertext only the player can decrypt, a simplified Elo moves it under FHE, and only a coarse tier (Bronze .. Master) goes public with a KMS proof. See below. |
 | `SeasonPrizes` ([`0x5C2276fcc6415FA97ffa7222297dd907d91DdC82`](https://sepolia.etherscan.io/address/0x5C2276fcc6415FA97ffa7222297dd907d91DdC82), not wired in yet) | Season prize pools in cSKIRM: anyone adds encrypted cSKIRM to a season's pool, and at season end the operator posts the ladder's top N and each place is paid its fixed split by confidential transfer. Contributions, the pool and every prize stay ciphertexts. See below. |
@@ -1160,6 +1161,79 @@ public log, as for SkirmMatch); the contract makes sure the results follow the s
 the operator never records the final, anyone can cancel 30 days after the draw and every entrant is
 refunded.
 
+## SkillRoyalties: confidential skill royalties in cSKIRM
+
+**Not deployed yet**: the contract, its tests, the server and the web are in place; the user deploys
+it (`DEPLOY_CONTRACTS=SkillRoyalties`, below) and commits `deployments/sepolia.json` and `generated/`.
+Until then `sepolia.contracts.SkillRoyalties` is null and every part of the feature stays off.
+
+With NEAR off, writers lost their NFT resale royalties. This brings them back on Zama, privately: a
+writer's earnings are nobody else's business, not the players who won with the skill, not the game
+server, not rival writers.
+
+**Pool and funding rule.** The pool is whatever cSKIRM the contract holds beyond what it already
+owes writers, `pool = confidentialBalanceOf(this) - owed`, computed under FHE. Anything sent to the
+contract funds it:
+
+- *Exchange sales*: the SkillAuction owner points the auction's treasury here
+  (`SkillAuction.setFee(<royalties>, <bps>)`), so every sealed-auction sale tops the pool up with its
+  fee. Writers are paid out of the market their skills trade in;
+- *Top-ups*: anyone may call `fund(encAmount, proof)` (after making the contract a cSKIRM operator),
+  or simply `confidentialTransfer` cSKIRM to the contract.
+
+Nobody can read the pool or the owed total, the owner included: only the contract holds ACL access.
+
+**Accrual.** After a stored ranked win, realtime sends one `accrue(matchKey, items)` per match (at
+most `MAX_BATCH` = 8 items) through the shared operator queue: one `(writer, skillRef, tier)` per
+skill version that played on the winning crew. `skillRef` is SkillAuction's
+`keccak256("skirm-skill:<skillId>:<version>")`; `tier` is 0 for a ranked win, 1 when both crews were
+sealed on SkirmMatch. Each accrual is `rate[tier] + FHE.randEuint64(JITTER)` (a bonus under 0.27
+cSKIRM, so a public count of accruals never adds up to exact earnings), and it is granted only if the
+pool covers it: `granted = select(pool >= amount, amount, 0)`. A short pool grants 0 with no branch
+and no revert, so nobody learns the pool ran dry. Rates start public (constructor, `setRates`); the
+owner can replace them with sealed rates only it can read (`setSealedRates`). A match key accrues
+once (`AlreadyAccrued`). Which skills earn (`royaltyEarners` in `packages/shared/src/skill-royalties.ts`):
+minted versions only (never a draft or the starter skill), one accrual per version, never a skill the
+winner wrote itself, and only writers who linked an EVM address (`PUT /zama/evm-link`).
+
+**Claim.** The writer calls `claim()`: its whole accrued balance moves to it by confidential
+transfer and is added to its encrypted claimed total. The pool always covers what is owed, so the
+transfer is never short. A claim with nothing new moves an encrypted 0; an address that never
+accrued gets `NothingToClaim`.
+
+| Value | Who can decrypt it |
+| --- | --- |
+| A writer's accrued (unclaimed) total, claimed total, and what each skill version earned | That writer only |
+| Each accrual's amount (`Accrued` event handle) | That writer only |
+| The pool and the owed total | Nobody (only the contract's ACL) |
+| Sealed rates | The owner (and the contract) |
+| Public rates, while not sealed | Everyone |
+| Writer, skill reference and tier of each accrual; that a writer claimed (counts in `writerOf`) | Everyone |
+
+**Web.** My skills ("Written by me") and the editor of a minted version show **Royalties 🔒**:
+"Royalties 🔒 · Reveal" user-decrypts the connected wallet's accrued and claimed totals (and, in the
+editor, what that version earned), "Claim royalties" sends `claim()`, and "Who can see this?" lists
+the table above. Behind `NEXT_PUBLIC_ZAMA_ENABLED`, and rendered only once the contract has an
+address. The legacy NEAR royalty column stays hidden.
+
+**Gas and HCU** (FHEVM mock, `npx hardhat test test/SkillRoyalties.ts` prints them):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `fund` | 426,593 | 586,064 | 369,000 |
+| `accrue`, 1 item | 435,009 | 1,203,192 | 555,000 |
+| `accrue`, 2 items | 741,845 | 2,244,224 | 924,000 |
+| `accrue`, 8 items (`MAX_BATCH`) | 2,441,403 | 8,490,416 | 3,138,000 |
+| `claim` | 474,005 | 1,072,032 | 369,000 |
+| `setSealedRates` | 271,636 | 0 | 0 |
+
+A full batch uses 43% of the per-transaction HCU budget and 63% of the depth budget.
+
+**Known limits.** The operator is trusted to report the true winner and crew, as for the ladder; a
+ranked match's log is hash-chained and verifiable off chain. Accrual counts, writers and skill
+references are public (each accrual is a transaction). A writer who links its address after a win
+earns from the next one.
+
 ## Deploy to Sepolia
 
 ```bash
@@ -1173,8 +1247,9 @@ arguments, `DEPLOY_CONTRACTS=SkillAuction` to add the sealed skill auctions, or
 `DEPLOY_CONTRACTS=BenchmarkSeeds` to add the on-chain benchmark seeds, or
 `DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions, `DEPLOY_CONTRACTS=SkirmBadges`
 to add the achievement badges, `DEPLOY_CONTRACTS=SecretMissions` to add the
-secret missions, not deployed yet, or `DEPLOY_CONTRACTS=SealedPolls` to add sealed
-community votes, which is not deployed yet), records them in
+secret missions, not deployed yet, `DEPLOY_CONTRACTS=SealedPolls` to add sealed
+community votes, which is not deployed yet, or `DEPLOY_CONTRACTS=SkillRoyalties` to add skill
+royalties, **not deployed yet**), records them in
 `deployments/sepolia.json` (address, tx, block, constructor args; merged with what is already
 there) and regenerates `generated/index.ts`. Commit both files so the web and realtime pick up the
 addresses.
@@ -1251,7 +1326,15 @@ SealedTournament (**not deployed yet**: `DEPLOY_CONTRACTS=SealedTournament`) tak
 `(credits, operator)`: the same `CREDITS_ADDRESS` and `TOURNAMENT_OPERATOR` (default
 `MATCH_OPERATOR`, else the deployer; the api signs with that account's key as
 `ZAMA_OPERATOR_PRIVATE_KEY`). The api uses it with `ZAMA_ENABLED=1` and the key set;
-`ZAMA_TOURNAMENT_ADDRESS` / `NEXT_PUBLIC_ZAMA_TOURNAMENT_ADDRESS` override the address. To verify:
+`ZAMA_TOURNAMENT_ADDRESS` / `NEXT_PUBLIC_ZAMA_TOURNAMENT_ADDRESS` override the address.
+
+SkillRoyalties' constructor (**not deployed yet**) is `(credits, operator, rates)`: the same
+`CREDITS_ADDRESS`, `ROYALTY_OPERATOR` (default `MATCH_OPERATOR`, else the deployer; realtime signs
+with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`) and `ROYALTY_RATES` (public per-win base
+rates in base units, `ranked,sealed`; default `1000000,2000000`). After deploying, fund the pool:
+have SkillAuction's owner call `setFee(<royaltiesAddress>, <bps>)` so sale fees land in it, and/or
+`fund` it. Realtime uses it with `ZAMA_ENABLED=1` and the key set; `ZAMA_ROYALTIES_ADDRESS` /
+`NEXT_PUBLIC_ZAMA_ROYALTIES_ADDRESS` override the address. To verify:
 
 ```bash
 npx hardhat verify --network sepolia <creditsAddress> <owner> <faucetAmount> <faucetCooldown>
@@ -1267,6 +1350,7 @@ npx hardhat verify --network sepolia <pollsAddress> <operator>
 npx hardhat verify --network sepolia <sealedDraftAddress>
 npx hardhat verify --network sepolia <secretMissionsAddress> <operator>   # once deployed
 npx hardhat verify --network sepolia <tournamentAddress> <creditsAddress> <operator>
+npx hardhat verify --network sepolia <royaltiesAddress> <creditsAddress> <operator> "[<rankedRate>,<sealedRate>]"
 ```
 
 (`scripts/verify-sources.ts` publishes every recorded contract, SeasonPrizes included, on Sourcify.)

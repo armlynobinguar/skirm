@@ -42,6 +42,8 @@ export interface ZamaConfig {
     missions?: HexAddress | null;
     /** SealedTournament: FHE-random tournament brackets, cSKIRM entry and prizes (not deployed yet). */
     tournament?: HexAddress | null;
+    /** SkillRoyalties: confidential cSKIRM royalties for skill writers (not deployed yet: null). */
+    royalties?: HexAddress | null;
   };
   /**
    * The Zama ACL on Sepolia. A holder shares one value with one address by calling its
@@ -85,6 +87,7 @@ export const zamaConfig: ZamaConfig = {
     draft: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS) ?? sepolia.contracts.SealedDraft ?? null,
     missions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_MISSIONS_ADDRESS) ?? sepolia.contracts.SecretMissions,
     tournament: parseAddress(process.env.NEXT_PUBLIC_ZAMA_TOURNAMENT_ADDRESS) ?? sepolia.contracts.SealedTournament,
+    royalties: parseAddress(process.env.NEXT_PUBLIC_ZAMA_ROYALTIES_ADDRESS) ?? sepolia.contracts.SkillRoyalties ?? null,
   },
   acl: parseAddress(process.env.NEXT_PUBLIC_ZAMA_ACL_ADDRESS) ?? SEPOLIA_ACL,
 };
