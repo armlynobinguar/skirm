@@ -40,6 +40,8 @@
 # the chain. Contract addresses come from packages/fhevm/generated, bundled into every image. The
 # "Get started on Sepolia" test ETH drip pays from the <env>-zama-drip-key secret (ZAMA_DRIP_KEY, api
 # only; falls back to the operator key); ZAMA_DRIP_WEI and ZAMA_DRIP_DAILY_CAP pass through when set.
+# Gas sponsorship (docs/gas-sponsorship.md, NOT LIVE): ZAMA_SPONSOR_DELEGATE_ADDRESS passes through when
+# set, and the <env>-zama-sponsor-key secret becomes the api's ZAMA_SPONSOR_KEY (api only).
 # Database (docs/deploy.md, Database): DATABASE_URL is the <env>-database-url secret (the Supabase
 # session pooler with sslmode=require). Passed through when set: DATABASE_POOL_MAX (per process,
 # default 5) and DATABASE_SSL; the optional <env>-database-ssl-ca secret becomes DATABASE_SSL_CA.
@@ -170,7 +172,8 @@ ENV_VARS+="@SKILL_KEK_KMS=projects/$PROJECT/locations/$R/keyRings/skill-vault/cr
 ENV_VARS+="@PUBLIC_API_URL=$API_URL@PUBLIC_WS_URL=$WS_URL@CORS_ORIGINS=$CORS"
 for v in LLM_BASE_URL LLM_MODEL LLM_PLANNER_MODEL LLM_PRICE_INPUT_USD LLM_PRICE_OUTPUT_USD LLM_MODELS \
   BACKING_CONTRACT NEAR_RENTALS_ONCHAIN RELAYER_ACCOUNT_ID RELAYER_FREE_TXS DATABASE_POOL_MAX DATABASE_SSL \
-  ZAMA_ENABLED SEPOLIA_RPC_URL ZAMA_RELAYER_URL ZAMA_LADDER_MATCHMAKING ZAMA_DRIP_WEI ZAMA_DRIP_DAILY_CAP; do
+  ZAMA_ENABLED SEPOLIA_RPC_URL ZAMA_RELAYER_URL ZAMA_LADDER_MATCHMAKING ZAMA_DRIP_WEI ZAMA_DRIP_DAILY_CAP \
+  ZAMA_SPONSOR_DELEGATE_ADDRESS; do
   if [ -n "${!v:-}" ]; then
     # '@' is the list delimiter; a value holding one would split into a bogus variable.
     if [[ ${!v} == *@* ]]; then echo "$v must not contain '@'" >&2; exit 1; fi
@@ -207,6 +210,8 @@ if has_secret zama-drip-key; then API_SECRETS+=",ZAMA_DRIP_KEY=$ENV-zama-drip-ke
 # Achievement badges on Sepolia (SkirmBadges): the api mints with its own operator key so it never
 # races realtime for the shared operator's nonce; without it the api falls back to the operator key.
 if has_secret zama-badges-key; then API_SECRETS+=",ZAMA_BADGES_OPERATOR_PRIVATE_KEY=$ENV-zama-badges-key:latest"; fi
+# Gas sponsorship (api only; off unless ZAMA_ENABLED and ZAMA_SPONSOR_DELEGATE_ADDRESS are set too).
+if has_secret zama-sponsor-key; then API_SECRETS+=",ZAMA_SPONSOR_KEY=$ENV-zama-sponsor-key:latest"; fi
 # Gasless relay (api only): the api refuses to start with just one of RELAYER_ACCOUNT_ID and
 # RELAYER_PRIVATE_KEY, so require both or neither here.
 if has_secret relayer-private-key; then

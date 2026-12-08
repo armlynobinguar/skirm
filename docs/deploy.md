@@ -51,7 +51,7 @@ The layout follows System Architecture, everything in `us-central1`. One project
 | Postgres | Supabase project `dzbiuvcfwegxyavzemfe` (staging) | reached through the Supavisor session pooler over TLS ("Database (Supabase)" below); the old Cloud SQL instance is kept for rollback (Appendix) |
 | Redis | Memorystore for Redis `skirm-redis-<env>` | Basic, 1 GiB, `maxmemory-policy=noeviction` (BullMQ) |
 | Maps | Cloud Storage | bucket `<project>-<env>-maps` (for later; maps are bundled) |
-| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below), `<env>-zama-drip-key` (api only: the Sepolia test ETH drip's `ZAMA_DRIP_KEY`; see Zama Protocol below), `<env>-zama-badges-key` (api only: the achievement badges operator, `ZAMA_BADGES_OPERATOR_PRIVATE_KEY`; see Zama Protocol below) |
+| Secrets | Secret Manager | `<env>-database-url`, `<env>-privy-verification-key`; optional `<env>-llm-api-key` (the model brain's `LLM_API_KEY`; the older `<env>-openrouter-api-key` still works as `OPENROUTER_API_KEY`), `<env>-bench-secret` (worker: keys the hidden benchmark picks), `<env>-ops-token` (api only, turns on `GET /ops/stats` for the skirm-ops dashboard), `<env>-zama-operator-key` (the Zama operator's `ZAMA_OPERATOR_PRIVATE_KEY`; see Zama Protocol below), `<env>-zama-drip-key` (api only: the Sepolia test ETH drip's `ZAMA_DRIP_KEY`; see Zama Protocol below), `<env>-zama-badges-key` (api only: the achievement badges operator, `ZAMA_BADGES_OPERATOR_PRIVATE_KEY`; see Zama Protocol below), `<env>-zama-sponsor-key` (api only: the gas sponsor's `ZAMA_SPONSOR_KEY`; not live, see Zama Protocol below) |
 | Skill vault key | Cloud KMS | key ring `skill-vault`, key `skill-prompt-kek-<env>` (`SKILL_KEK_KMS`) |
 | Images | Artifact Registry | repo `skirm`, tagged with the commit |
 | Runtime identity | service account `skirm-run-<env>` | reads only `<env>-*` secrets |
@@ -227,6 +227,13 @@ printf %s "$BADGES_OPERATOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-badge
 ```
 
 Skill royalties need no new variable or secret: once `SkillRoyalties` is deployed (not yet; [packages/fhevm/README.md](../packages/fhevm/README.md#skillroyalties-confidential-skill-royalties-in-cskirm)) and `generated/` is committed, realtime accrues with the same operator key. Fund its pool by pointing SkillAuction's treasury at it (`SkillAuction.setFee(<royalties>, <bps>)`, by the auction's owner) or by sending it cSKIRM.
+
+**Gas sponsorship (not live).** [gas-sponsorship.md](gas-sponsorship.md) describes EIP-7702 sponsored calls. They stay off until `SkirmSponsoredDelegate` is deployed (`DEPLOY_CONTRACTS=SkirmSponsoredDelegate`) and both of these are set: the `ZAMA_SPONSOR_DELEGATE_ADDRESS` repository variable (the delegate's address), and the `<env>-zama-sponsor-key` secret (a fresh key funded with Sepolia ETH, not the operator key). Both reach the api only. The daily limits (`ZAMA_SPONSOR_DAILY_TX`, `ZAMA_SPONSOR_DAILY_BUDGET`, `ZAMA_SPONSOR_MAX_GAS`, `ZAMA_SPONSOR_MAX_FEE_GWEI`) keep their defaults in the deploy; see .env.example.
+
+```bash
+printf %s "$SPONSOR_PRIVATE_KEY" | gcloud secrets create $ENV-zama-sponsor-key --data-file=-
+gh variable set ZAMA_SPONSOR_DELEGATE_ADDRESS --body 0x…
+```
 
 After changing a variable or a secret, run the deploy workflow by hand with `services=all`: the default `services=auto` redeploys only the pieces whose files changed, so a new value would wait for the next commit that touches each service (the web image built for a commit is reused, so a new `SAMPLE_MATCH_ID` lands with the next commit deployed with `services=web` or `all`).
 

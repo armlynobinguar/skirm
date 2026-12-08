@@ -90,5 +90,8 @@ jobs:
           # Manager (api only); empty values keep the defaults (0.0005 ETH, 50 drips a day).
           ZAMA_DRIP_WEI: ${{ vars.ZAMA_DRIP_WEI }}
           ZAMA_DRIP_DAILY_CAP: ${{ vars.ZAMA_DRIP_DAILY_CAP }}
+          # Gas sponsorship (docs/gas-sponsorship.md, not live): the deployed SkirmSponsoredDelegate.
+          # The sponsor key is the <env>-zama-sponsor-key secret in Secret Manager.
+          ZAMA_SPONSOR_DELEGATE_ADDRESS: ${{ vars.ZAMA_SPONSOR_DELEGATE_ADDRESS }}
           # Pushes deploy only the pieces whose inputs changed (scripts/deploy-gcp.sh, "Only what changed").
           SERVICES: ${{ inputs.services || 'auto' }}
