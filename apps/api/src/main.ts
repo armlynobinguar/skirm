@@ -15,6 +15,7 @@ import {
   createDropsReader,
   createZamaBadgeMinter,
   createRentalsReader,
+  createSecretMissionReader,
   createGasSponsor,
   createNearAdapters,
   createQueue,
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
   // Achievement badges on Sepolia: only with ZAMA_ENABLED, SkirmBadges deployed and an operator key.
   const zamaBadges = createZamaBadgeMinter(process.env);
   const sealedRentals = createRentalsReader(process.env);
+  const secretMissions = createSecretMissionReader(process.env);
   // Off unless ZAMA_ENABLED, ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS are set.
   const sponsor = createGasSponsor(process.env, console, new RedisSponsorCounters(queueRedis));
   const deps: ApiDeps = {
@@ -120,6 +122,8 @@ async function main(): Promise<void> {
     ...(zamaBadges ? { zamaBadges } : {}),
     // Agent rentals with sealed prices: only with ZAMA_ENABLED and AgentRentals deployed.
     ...(sealedRentals ? { sealedRentals } : {}),
+    // Secret missions on Sepolia: only with ZAMA_ENABLED and SecretMissions deployed.
+    ...(secretMissions ? { secretMissions } : {}),
     // Gas-sponsored first transactions (EIP-7702): only once the delegate is deployed and a key is set.
     ...(sponsor ? { sponsor } : {}),
     benchmarkQueue,

@@ -8,7 +8,7 @@ import { authHeaders } from '../auth/credentials';
 import type { MatchDecisions } from './decisions';
 import type { PublicMatchLog } from './matchLogTypes';
 import { ApiError, errorFromBody } from './errors';
-import type { DropFulfilled, DropsInfo, EvmLink, SealedAuctionCard, SealedAuctionList, SealedRentalList, SealedRentalPass, SponsorRelayRequest, SponsorRelayResponse, SponsorStatus, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
+import type { DropFulfilled, DropsInfo, EvmLink, SealedAuctionCard, SealedAuctionList, SealedRentalList, SealedRentalPass, SecretMissionBoard, SecretMissionClaim, SponsorRelayRequest, SponsorRelayResponse, SponsorStatus, ZamaDripResult, ZamaDripStatus } from './zamaTypes';
 import type { Campaign, CampaignStart } from './campaignTypes';
 import type {
   BackingConfig,
@@ -194,6 +194,10 @@ export interface ApiClient {
   registerSealedRentalOffer(body: { agentId: string; txHash: string }): Promise<{ offer: { offerId: string; agentId: string; chainOfferId: string; active: boolean } }>;
   /** POST /zama/rentals/passes: records the one-match passes a confirm transaction granted the caller. */
   claimSealedRental(txHash: string): Promise<{ passes: SealedRentalPass[] }>;
+  /** GET /zama/secret-mission: today's and yesterday's secret missions (404 `missions_disabled` when off). */
+  secretMission(): Promise<SecretMissionBoard>;
+  /** POST /zama/secret-mission/claim: a revealed day's reward, through the quest reward path. */
+  claimSecretMission(day: number): Promise<SecretMissionClaim>;
   /** GET /zama/sponsor: whether skirm pays the gas for the caller's next calls (EIP-7702; off until deployed). */
   sponsorStatus(): Promise<SponsorStatus>;
   /** POST /zama/sponsor/relay: 202 with the sponsor's tx hash; 429 `rate_limited`, 422 for refused calls. */
@@ -499,6 +503,8 @@ export function createApiClient(opts: ApiClientOptions): ApiClient {
     sealedRentalOffers: () => get('/zama/rentals'),
     registerSealedRentalOffer: (body) => json('POST', '/zama/rentals/offers', { body }),
     claimSealedRental: (txHash) => json('POST', '/zama/rentals/passes', { body: { txHash } }),
+    secretMission: () => get('/zama/secret-mission'),
+    claimSecretMission: (day) => json('POST', '/zama/secret-mission/claim', { body: { day } }),
     sponsorStatus: () => get('/zama/sponsor'),
     sponsorRelay: (body) => json('POST', '/zama/sponsor/relay', { body }),
 

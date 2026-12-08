@@ -11,6 +11,7 @@ import type { RelayDeps } from './relay';
 import type {
   AgentAccountsChain,
   AuctionReader,
+  SecretMissionReader,
   BackingTxReader,
   BadgeMinter,
   BenchmarkJobData,
@@ -143,6 +144,11 @@ export interface ApiDeps {
    * offers owners post and the `Rented` events that grant passes. Absent: /zama/rentals answers 404.
    */
   sealedRentals?: RentalsReader;
+  /**
+   * Secret missions on Sepolia (ZAMA_ENABLED, SecretMissions deployed): reads each day's public record.
+   * Absent: the /zama/secret-mission routes answer 404.
+   */
+  secretMissions?: SecretMissionReader;
   /**
    * Gas-sponsored first transactions (EIP-7702, docs/gas-sponsorship.md): only with ZAMA_ENABLED,
    * ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS. Absent: /zama/sponsor says it is off and
