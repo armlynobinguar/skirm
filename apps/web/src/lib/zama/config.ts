@@ -36,6 +36,10 @@ export interface ZamaConfig {
     rentals?: HexAddress | null;
     /** SealedPolls: sealed community votes (not deployed yet: null until it is). */
     polls?: HexAddress | null;
+    /** SealedDraft: simultaneous encrypted draft bans (not deployed yet: null until it is, or the env override). */
+    draft?: HexAddress | null;
+    /** SecretMissions: daily missions with an encrypted target (not deployed yet). */
+    missions?: HexAddress | null;
   };
   /**
    * The Zama ACL on Sepolia. A holder shares one value with one address by calling its
@@ -76,6 +80,8 @@ export const zamaConfig: ZamaConfig = {
     rentals: parseAddress(process.env.NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS) ?? sepolia.contracts.AgentRentals,
     // `?? null`: a generated module from before SealedPolls has no entry for it.
     polls: parseAddress(process.env.NEXT_PUBLIC_ZAMA_POLLS_ADDRESS) ?? sepolia.contracts.SealedPolls ?? null,
+    draft: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS) ?? sepolia.contracts.SealedDraft ?? null,
+    missions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_MISSIONS_ADDRESS) ?? sepolia.contracts.SecretMissions,
   },
   acl: parseAddress(process.env.NEXT_PUBLIC_ZAMA_ACL_ADDRESS) ?? SEPOLIA_ACL,
 };

@@ -33,6 +33,7 @@ export type ErrorCode =
   | 'in_match'
   | 'invalid_crew'
   | 'not_in_lockin'
+  | 'not_in_draft'
   | 'practice_unranked'
   | 'external_unranked'
   | 'role_unranked'
@@ -94,6 +95,8 @@ const TYPES = [
   'v2_decline',
   'v2_lock_in',
   'v2_seal',
+  'v2_draft_seal',
+  'v2_draft_revealed',
   'v2_watch',
   'v2_unwatch',
   'v2_replay',
@@ -269,6 +272,17 @@ export function parseClientMessage(raw: unknown): ParseResult {
       if (typeof v.matchId !== 'string' || !ID_RE.test(v.matchId)) return bad('v2_seal.matchId must be an id');
       if (typeof v.address !== 'string' || !EVM_ADDRESS_RE.test(v.address)) return bad('v2_seal.address must be a 0x EVM address');
       return { ok: true, msg: { type: 'v2_seal', matchId: v.matchId, address: v.address.toLowerCase() } };
+    }
+    case 'v2_draft_seal': {
+      if (extraKeys(v, ['type', 'matchId', 'address'])) return bad('v2_draft_seal takes {matchId, address}');
+      if (typeof v.matchId !== 'string' || !ID_RE.test(v.matchId)) return bad('v2_draft_seal.matchId must be an id');
+      if (typeof v.address !== 'string' || !EVM_ADDRESS_RE.test(v.address)) return bad('v2_draft_seal.address must be a 0x EVM address');
+      return { ok: true, msg: { type: 'v2_draft_seal', matchId: v.matchId, address: v.address.toLowerCase() } };
+    }
+    case 'v2_draft_revealed': {
+      if (extraKeys(v, ['type', 'matchId'])) return bad('v2_draft_revealed takes {matchId}');
+      if (typeof v.matchId !== 'string' || !ID_RE.test(v.matchId)) return bad('v2_draft_revealed.matchId must be an id');
+      return { ok: true, msg: { type: 'v2_draft_revealed', matchId: v.matchId } };
     }
     case 'v2_lobby_ready': {
       if (extraKeys(v, ['type', 'lobbyId', 'crew'])) return bad('v2_lobby_ready takes {lobbyId, crew}');

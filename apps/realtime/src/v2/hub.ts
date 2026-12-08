@@ -6,7 +6,8 @@
 // for the registry, and the frames are kept a while for replay. Practice skips matchmaking: the
 // player meets the greedy bot (SYSTEM_ACCOUNT_ID) at once, casual, with no Elo and no registry job.
 // Draft mode is a casual search with `draft`: it pairs only with draft searches, and its match bans
-// skills between accept and lock-in (V2Match.ban).
+// skills between accept and lock-in (V2Match.ban), in turns or, sealed on SealedDraft, all at once
+// (V2Match.sealDraft).
 //
 // Players are served only by the instance running their match (their sockets are routed to it).
 // Watchers can be anywhere: the running instance publishes every watch-view message on
@@ -64,6 +65,7 @@ import {
   type ExternalTurnStore,
   type MatchSettler,
   type PredictionOperator,
+  type SealedDraftReader,
   type SealedMatchReader,
   type V2CrewEntry,
   type V2EndReason,
@@ -80,6 +82,7 @@ import { ExternalBrain, isExternalBrain, type WebhookPost } from './external';
 import { DEFAULT_V2_TIMING, TEAMS, V2Match, crewLimitOf, type V2BanError, type V2CommandError, type V2CommandInput, type V2ControlError, type V2Finish, type V2MatchDeps, type V2MatchEnd, type V2Playbook, type V2Roster, type V2Setup, type V2Side, type V2SkillMeta, type V2Timing } from './match';
 import { CosmeticDropSync } from './drops';
 import { PrivateLadderSync } from './ladder';
+import { SecretMissionSync } from './missions';
 import { MatchMarkets } from './predictions';
 import type { V2FrameStore } from './replay';
 
@@ -96,7 +99,7 @@ export interface V2Search {
   draft?: boolean;
   /** The player's Elo and ranked matches as they queued (their tier on v2_found). */
   rank?: { elo: number; rankedMatches: number };
-  /** Ranked, with the private ladder on: the EVM address linked as the player queued. */
+  /** Ranked, with the private ladder or secret missions on: the EVM address linked as the player queued. */
   evm?: string;
 }
 
@@ -163,6 +166,8 @@ export interface V2HubDeps {
   models?: readonly ModelChoice[];
   /** Sealed loadouts (ZAMA_ENABLED): reads SkirmMatch on Sepolia. Absent: v2_seal and sealed locks are refused. */
   sealed?: SealedMatchReader | null;
+  /** Sealed draft (ZAMA_ENABLED, SealedDraft deployed): reads it on Sepolia. Absent: v2_draft_seal is refused. */
+  sealedDraft?: SealedDraftReader | null;
   /** Sealed matches settle on chain once they end (operator key set). Absent: they are not settled. */
   settler?: MatchSettler | null;
   /** Spectator prediction markets (ZAMA_ENABLED, operator key set): opened on every PvP match. Absent: none. */
@@ -171,6 +176,8 @@ export interface V2HubDeps {
   ladder?: PrivateLadderSync | null;
   /** Earned cosmetic drops (ZAMA_ENABLED, CosmeticDrops deployed, operator key set): granted on ranked win milestones. Absent: none. */
   drops?: CosmeticDropSync | null;
+  /** Secret missions (ZAMA_ENABLED, operator key set): each stored ranked match's metric is submitted on chain. Absent: none. */
+  missions?: SecretMissionSync | null;
   log: Logger;
 }
 
@@ -193,6 +200,7 @@ export class V2HubError extends Error {
       | 'insufficient_credits'
       | 'zama_off'
       | 'not_sealing'
+      | 'not_in_draft'
       | SealedMatchError['code']
       | V2BanError
       | V2CommandError
@@ -221,7 +229,7 @@ export class V2Hub {
   private readonly waitingIn = new Map<string, string>();
   /** Matches started from a lobby: settled when they end. */
   private readonly lobbyMatches = new Set<string>();
-  /** Live ranked matches with the private ladder on: the addresses linked as the players queued. */
+  /** Live ranked matches with the private ladder or secret missions on: the addresses linked as the players queued. */
   private readonly ladderAddresses = new Map<string, Record<Team, string | undefined>>();
   /** Campaign matches: match id → the player and the mission, recorded when they end. */
   private readonly campaignMatches = new Map<string, { accountId: string; missionId: string }>();
@@ -283,7 +291,7 @@ export class V2Hub {
       ...(mapId !== undefined ? { mapId } : {}),
       ...(opts.draft ? { draft: true } : {}),
       ...(account ? { rank: { elo: account.elo, rankedMatches: account.rankedMatches } } : {}),
-      ...(ranked && this.deps.ladder && account?.evmAddress ? { evm: account.evmAddress } : {}),
+      ...(ranked && (this.deps.ladder || this.deps.missions) && account?.evmAddress ? { evm: account.evmAddress } : {}),
     };
     const pool = v2Pool(payload);
     this.matchmaker.add({ key: user.accountId, lane: lane(ranked), ...(pool ? { pool } : {}), rating: account?.elo ?? 1200, payload });
@@ -513,6 +521,26 @@ export class V2Hub {
     const { match, team } = this.mine(accountId, matchId);
     const r = match.ban(team, skillId);
     if (!r.ok) throw new V2HubError(r.code, r.message);
+  }
+
+  /**
+   * Sealed draft: the player picks its bans on SealedDraft from EVM `address`; the draft turns
+   * simultaneous for both crews (V2Match.sealDraft). Draft mode only, before the first ban lands.
+   */
+  draftSeal(accountId: string, matchId: string, address: string): void {
+    if (!this.deps.sealedDraft) throw new V2HubError('zama_off', 'the sealed draft is not enabled on this server');
+    const { match, team } = this.mine(accountId, matchId);
+    if (!match.setup.draft) throw new V2HubError('not_in_draft', 'this match has no draft');
+    if (!match.sealDraft(team, address)) throw new V2HubError('not_in_draft', 'too late to seal the draft: a ban has already landed');
+    this.deps.log.info(`v2 match ${matchId} ${team}: sealing its draft bans on chain`);
+  }
+
+  /** Sealed draft: the player's tab finalized the reveal on chain; read the picks now. */
+  async draftRevealed(accountId: string, matchId: string): Promise<void> {
+    if (!this.deps.sealedDraft) throw new V2HubError('zama_off', 'the sealed draft is not enabled on this server');
+    const { match, team } = this.mine(accountId, matchId);
+    if (!match.draftSealedBy(team)) throw new V2HubError('not_sealing', 'send v2_draft_seal first');
+    if (!(await match.readSealedDraft())) throw new V2HubError('not_revealed', 'the sealed draft is not revealed on chain yet');
   }
 
   /**
@@ -944,6 +972,7 @@ export class V2Hub {
       },
       finish: (end) => this.finish(end, match),
       heartbeat: () => repos.v2Matches.heartbeat(setup.matchId, new Date(this.deps.scheduler.now())),
+      ...(this.deps.sealedDraft && setup.draft ? { sealedDraft: this.deps.sealedDraft } : {}),
       log,
     });
     return match;
@@ -1032,7 +1061,7 @@ export class V2Hub {
       if (pickedId !== undefined && !picked) throw new V2HubError('invalid_crew', 'the picked map does not take both crews');
       const map = picked ?? (this.deps.pickMap ?? ((f) => f[Math.floor(Math.random() * f.length)]!))(fits);
       const ranked = a.payload.ranked;
-      if (ranked && this.deps.ladder) this.ladderAddresses.set(matchId, { A: a.payload.evm, B: b.payload.evm });
+      if (ranked && (this.deps.ladder || this.deps.missions)) this.ladderAddresses.set(matchId, { A: a.payload.evm, B: b.payload.evm });
       const difficulty = ranked ? RANKED_DIFFICULTY : a.payload.difficulty;
       // Draft searches pair only with draft searches (v2PoolsMatch).
       const draft = !ranked && !!a.payload.draft;
@@ -1143,6 +1172,7 @@ export class V2Hub {
     this.resolveMarket(end, stored, settled);
     this.reportLadder(end, match, stored, settled);
     this.grantDrop(end, match, stored);
+    this.submitMissions(end, match, stored ? row : null);
     if (end.result && !stored) {
       log.error(`v2 match ${end.matchId}: result not stored (${row ? `row is ${row.status}` : 'record failed'}), ending it void`);
       this.campaignMatches.delete(end.matchId);
@@ -1248,6 +1278,18 @@ export class V2Hub {
   }
 
   /**
+   * A stored ranked result goes to today's secret mission in the background: each player who queued
+   * with a linked address gets the match's metric submitted (encrypted) for them.
+   */
+  private submitMissions(end: V2MatchEnd, match: V2Match, row: V2MatchRow | null): void {
+    const missions = this.deps.missions;
+    if (!missions || !match.setup.ranked || !row) return;
+    const at = this.ladderAddresses.get(end.matchId);
+    if (!at) return;
+    this.track(missions.afterMatch(end.matchId, row, at));
+  }
+
+  /**
    * A stored ranked win may earn the winner a cosmetic drop (every DROP_MILESTONE_WINS-th ranked win,
    * with a linked address), granted on chain in the background.
    */
@@ -1324,6 +1366,7 @@ export class V2Hub {
     this.closing = true;
     this.deps.ladder?.stop();
     this.deps.drops?.stop();
+    this.deps.missions?.stop();
     this.matchmaker.stop();
     this.matchmaker.clear();
     for (const a of [...this.waitingIn.keys()]) this.unready(a);

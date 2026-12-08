@@ -7,6 +7,7 @@ import { consoleLogger, type Logger, type RealtimeDeps } from './deps';
 import { V2Hub, V2HubError } from './v2/hub';
 import { CosmeticDropSync } from './v2/drops';
 import { LADDER_CHECK_TIMEOUT_MS, LADDER_VETO_MS, PrivateLadderSync } from './v2/ladder';
+import { SecretMissionSync } from './v2/missions';
 import { DEFAULT_V2_TIMING } from './v2/match';
 import { PubSubV2FrameStore } from './v2/replay';
 import {
@@ -95,6 +96,7 @@ export class RealtimeHub {
       ...(deps.externalPost ? { externalPost: deps.externalPost } : {}),
       ...(deps.v2Models ? { models: deps.v2Models } : {}),
       ...(deps.sealedMatches ? { sealed: deps.sealedMatches } : {}),
+      ...(deps.sealedDrafts ? { sealedDraft: deps.sealedDrafts } : {}),
       ...(deps.matchSettler ? { settler: deps.matchSettler } : {}),
       ...(deps.predictionMarkets ? { predictions: deps.predictionMarkets } : {}),
       ...(deps.privateLadder
@@ -112,6 +114,15 @@ export class RealtimeHub {
       ...(deps.cosmeticDrops
         ? {
             drops: new CosmeticDropSync(deps.cosmeticDrops, deps.repos, this.log, {
+              setTimeout: (fn, ms) => this.scheduler.setTimeout(fn, ms),
+              clearTimeout: (t) => this.scheduler.clearTimeout(t),
+            }),
+          }
+        : {}),
+      ...(deps.secretMissions
+        ? {
+            missions: new SecretMissionSync(deps.secretMissions, this.log, {
+              now: () => this.scheduler.now(),
               setTimeout: (fn, ms) => this.scheduler.setTimeout(fn, ms),
               clearTimeout: (t) => this.scheduler.clearTimeout(t),
             }),
@@ -305,6 +316,10 @@ export class RealtimeHub {
         return this.v2.lockIn(this.requireUser(c).accountId, msg.matchId, msg.tiers, msg.crew, msg.playbookId, msg.sealed);
       case 'v2_seal':
         return this.v2.seal(this.requireUser(c).accountId, msg.matchId, msg.address);
+      case 'v2_draft_seal':
+        return this.v2.draftSeal(this.requireUser(c).accountId, msg.matchId, msg.address);
+      case 'v2_draft_revealed':
+        return this.v2.draftRevealed(this.requireUser(c).accountId, msg.matchId);
       case 'v2_command': {
         const r = this.v2.command(this.requireUser(c).accountId, msg.matchId, { agentId: msg.agentId, preset: msg.preset, text: msg.text });
         this.send(c, { type: 'v2_command_ok', matchId: msg.matchId, tick: r.tick, left: r.left });

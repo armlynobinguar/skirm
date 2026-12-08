@@ -79,13 +79,26 @@ export interface V2DraftSkill {
   agents: number;
 }
 
-/** One ban step: who banned what (null: passed), and whether the step ran out. */
+/** One ban step: who banned what (null: passed), whether the step ran out, and whether it was a sealed draft's. */
 export interface V2DraftBan {
   team: Team;
   step: number;
   skillId: string | null;
   name: string | null;
   timedOut?: true;
+  sealed?: true;
+}
+
+/**
+ * A sealed draft (Zama, SealedDraft on Sepolia): both crews ban at once. `teams` pick on chain;
+ * `poolSizes` are crew A's and crew B's pool sizes and `picks` the bans per crew (what the draft is
+ * created with on chain); `in` the crews whose bans the server holds (never which ones).
+ */
+export interface V2SealedDraftInfo {
+  teams: Team[];
+  poolSizes: [number, number];
+  picks: number;
+  in: Team[];
 }
 
 /** One live command in the debrief transcript. */
@@ -119,8 +132,12 @@ export type V2ClientMessage =
   | { type: 'v2_lobby_ready'; lobbyId: string; crew: V2CrewEntry[] }
   /** A live command to your own crew: one agent or all of it, a preset and/or free text. Answered with v2_command_ok. */
   | { type: 'v2_command'; matchId: string; agentId?: string; preset?: CommandPreset; text?: string }
-  /** Draft mode, on your turn: ban one of the rival's skills from the v2_draft pool, or pass (null). */
+  /** Draft mode, on your turn (a sealed draft: any time in its window): ban one of the rival's skills from the v2_draft pool, or pass (null). */
   | { type: 'v2_ban'; matchId: string; skillId: string | null }
+  /** Sealed draft (Zama): before the first ban lands, pick your bans on SealedDraft from the EVM `address`; the draft turns simultaneous. */
+  | { type: 'v2_draft_seal'; matchId: string; address: string }
+  /** Sealed draft: the reveal is finalized on chain, the server may read the picks. */
+  | { type: 'v2_draft_revealed'; matchId: string }
   /** Hybrid control (casual and practice only): steer one of your agents by hand, or hand it back (null). Answered with v2_control_ok. */
   | { type: 'v2_control'; matchId: string; agentId: string | null }
   /** Hybrid control: your input for the agent you steer (one tick, or a standing order). No answer. */
@@ -145,7 +162,7 @@ export type V2ServerMessage =
   | ({ type: 'v2_found'; matchId: string; team: Team; mapId: string; ranked: boolean; acceptMs: number; difficulty?: Difficulty; draft?: true } & V2PracticeFlags & V2FoundTiers)
   | { type: 'v2_accepted'; matchId: string; team: Team }
   /** Draft mode: each ban step (`turn` bans within `stepMs`, else it passes), then once more with `turn` null. */
-  | { type: 'v2_draft'; matchId: string; turn: Team | null; step: number; steps: number; stepMs: number; pool: V2DraftSkill[]; bans: V2DraftBan[] }
+  | { type: 'v2_draft'; matchId: string; turn: Team | null; step: number; steps: number; stepMs: number; pool: V2DraftSkill[]; bans: V2DraftBan[]; sealed?: V2SealedDraftInfo }
   /** `crewLimit`: most agents this map takes; `headStartTicks`: each crew's hold with the crews as they stand. */
   | ({ type: 'v2_lockin'; matchId: string; lockMs: number; rival: { agents: number }; crewLimit?: number; headStartTicks?: Record<Team, number> } & V2PracticeFlags)
   | { type: 'v2_locked'; matchId: string; team: Team }

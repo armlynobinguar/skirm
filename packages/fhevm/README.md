@@ -19,6 +19,8 @@ OpenZeppelin's [confidential contracts](https://github.com/OpenZeppelin/openzepp
 | `CosmeticDrops` ([`0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC`](https://sepolia.etherscan.io/address/0xbE50C0fc53dCA53FCF2F6a50e48fd74e061f6feC), not wired in yet) | Earned cosmetic drops (never sold): the game server grants a drop on every 5th ranked win, the coprocessor draws its rarity (`FHE.randEuint8` mapped to a tier under FHE with a public odds table) and only the player can decrypt it. Opening it makes the rarity public with a KMS proof, and the server grants a matching item. See below. |
 | `AgentRentals` ([`0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca`](https://sepolia.etherscan.io/address/0xb586735cA0757C5ffc9E622a0dC25a4667D5D2Ca), not wired in yet) | One-match agent rentals paid in cSKIRM with sealed prices: the owner's per-match price and the renter's payment stay ciphertexts; the contract checks `amount >= price` under FHE, pays the owner, refunds the change (or everything when short), and only "the rental happened" goes public. See below. |
 | `SealedPolls` | **Not deployed yet.** Sealed community votes ("Skill of the week"): each ballot is an encrypted option index, every tally is updated under FHE without a branch, and only the totals are opened at the close, with a KMS proof. See below. |
+| `SealedDraft` (**not deployed yet**) | Sealed draft: in draft mode both crews pick their skill bans at the same time as encrypted pool indexes, so nobody can counter-pick. Duplicate and out-of-range picks become passes under FHE; once both picked (or the deadline passed) anyone reveals them together with a KMS-verified public decryption. See below. |
+| `SecretMissions` (not deployed yet) | Daily missions with a hidden target: the type is public, N is drawn on chain with FHE randomness, each ranked match is checked under FHE into a per-player encrypted flag, and N plus the completion count open with a KMS proof at day end. See below. |
 
 ## Setup
 
@@ -963,6 +965,113 @@ can vote from several addresses on an open poll. Poll ids are predictable, but o
 the owner can create one. A poll nobody closes stays open past its end (anyone can close it; the
 worker does). The labels are the skill names at the time the poll opened.
 
+## SealedDraft: simultaneous encrypted picks (not deployed yet)
+
+**What it fixes.** skirm's draft mode (a casual queue) bans skills before lock-in: each crew bans one
+of the rival crew's equipped skills (`DEFAULTS.draft.bansPerSide`). Taken in turns, crew B sees crew
+A's ban before making its own and can answer it: a counter-pick. Ranked has no pick phase besides the
+crew lock-in, which SkirmMatch already seals. SkirmMatch's sealed loadout is a crew, not a pick from
+a pool, and the deployed contract cannot grow a new call, so the draft gets its own small contract.
+
+**How it works.** Both players submit their picks as `externalEuint8` (1-based indexes into the pool
+they pick from, 0 = pass). Until both have picked, nobody can read a pick: not the rival, not the
+game server, not a block explorer; only the player who made it (ACL). Then anyone calls `reveal`, and
+the plaintexts come back through the relayer with a KMS proof that `finalizeReveal` checks on chain.
+
+| Call | Who | What |
+| --- | --- | --- |
+| `createDraft(id, playerA, playerB, poolSizes[2], picks, window)` | a player (or anyone, both seats open) | `id = keccak256(utf8(offchainMatchId))`, the same key as SkirmMatch. `poolSizes`: how many items side 0 and side 1 pick from (public: the size of each crew's ban pool). `picks` 1 to 3 per side. `window` 1 min to 1 day. |
+| `submitPicks(id, side, picks[3], proof)` | that side's player | Three `externalEuint8` under one proof; only the first `picks` are kept. One submission per side (`AlreadyPicked`), before the deadline (`PickClosed`). An open seat goes to the first picker. |
+| `reveal(id)` | anyone, once both picked or after the deadline | Marks the picks publicly decryptable (`RevealRequested`). A side that never picked passes; with no picks at all the draft resolves at once (`DraftRevealed`). Before that: `PickStillOpen`. |
+| `finalizeReveal(id, abiEncodedClearValues, decryptionProof)` | anyone | `FHE.checkSignatures`, then the picks are stored (`revealedPicks`) and emitted (`PicksRevealed` per side). |
+
+**Conflict rules, under FHE.** They run in `submitPicks`, so no rule leaks a value and the stored
+handles are already normalized: a pick past the side's pool size becomes a pass
+(`select(le(p, poolSize), p, 0)`), and a pick equal to an earlier pick of the same side becomes a
+pass (`select(eq(p, prev), 0, p)`), so a side never spends two bans on one item. The two sides pick
+from different pools (each bans the rival's skills), so they cannot clash with each other.
+
+**Game flow.** On the ban screen (`NEXT_PUBLIC_ZAMA_ENABLED=1`) the player picks a skill under
+"Sealed draft 🔒" and presses "Seal my ban on Sepolia". The tab sends `v2_draft_seal`; realtime
+(`ZAMA_ENABLED=1`, SealedDraft configured) turns the draft simultaneous for both crews, as long as no
+ban has landed yet: no more turns, one window of 180 s, each crew's pool fixed as it stands. The tab
+creates the draft if needed (90 s window), encrypts the pick, submits it and waits; the rival shows
+only as "Rival has picked 🔒". Once both picked, or the deadline resolved a rival who never did,
+team A reveals and finalizes (team B steps in if it does not land), the tab shows "✓ revealed on
+Sepolia" with the transaction, and sends `v2_draft_revealed`. Realtime reads `revealedPicks` through
+`@skirm/server` `EthersSealedDraftReader`, checks the seat is the address the player declared and the
+pool matches its own, and lands every ban at once (flagged `sealed` in `v2_draft` and the debrief).
+A rival without a wallet bans off chain in the same window; the server holds that ban unseen until
+both are in. A crew whose bans never came in passes.
+
+**Deploy.** It takes no constructor arguments: `DEPLOY_CONTRACTS=SealedDraft npm run deploy:sepolia
+-w @skirm/fhevm`, then commit `deployments/sepolia.json` and `generated/index.ts`. Until then the
+web shows "not deployed yet" and realtime refuses `v2_draft_seal` (`zama_off`);
+`ZAMA_DRAFT_ADDRESS` / `NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS` point both at a draft deployed by hand.
+
+**Known limits.** Pool sizes and the number of picks are public, and so is who picked (the
+transaction sender). The server checks a draft's pool sizes against its own; a draft created with
+other sizes makes its picks pass.
+
+## SecretMissions: daily missions with a hidden target (not deployed yet)
+
+> **Not deployed yet.** `SecretMissions` is tested on the FHEVM mock only; its address in
+> `deployments/sepolia.json` / `generated/index.ts` is `null` until the user deploys it
+> (`DEPLOY_CONTRACTS=SecretMissions`, see *Deploy to Sepolia*). Until then the server and the web leave it off.
+
+Each UTC day has one mission. Its **type** is public ("deliver the goal in at most N rounds"); its
+**target N** is a ciphertext nobody can read: not the players, not the game server that runs it,
+not the deployer. Every ranked match is checked against N under FHE; each player keeps an encrypted
+"completed" flag only they can decrypt; and once the day is over N and the number of players who
+completed it are revealed, with a KMS proof, by anyone.
+
+**Why N is drawn on chain.** If the server picked N it would know it, and the same server submits
+the metrics, so it could leak N or steer who completes. `setMission(kind)` draws
+`N = min + FHE.randEuint16(span)` in the opening transaction; only the contract holds ACL access to
+it, and one mission per day means the draw cannot be re-rolled. The operator chooses the type (a
+fixed rotation in the worker, `secretMissionKindForDay`), never the number.
+
+**Mission types** (`kind`, as `SECRET_MISSIONS` in `packages/shared/src/secret-missions.ts`). They use
+what a stored ranked match row already holds (packages/engine v2 `MatchResult` plus the debrief's
+talk count), so the reward check after the reveal recomputes them from the database:
+
+| kind | Text | Metric (on a win; anything else is `NOT_MET` = 65535) | Check | N |
+| --- | --- | --- | --- | --- |
+| 0 `goal_rounds` | Deliver the goal in at most N rounds | `ticks` of a goal win | `metric <= N` | 60 .. 123 (ranked plays 150) |
+| 1 `quiet_win` | Win a match sending at most N lines of talk | the crew's team lines sent | `metric <= N` | 2 .. 17 |
+| 2 `win_margin` | Win by exactly N delivered | own score minus the rival's | `metric == N` | 1 .. 2 |
+
+| Call | Who | What |
+| --- | --- | --- |
+| `setMission(kind)` | operator, once per day | Opens today's mission (`today() = block.timestamp / 1 day`) and draws N; `MissionSet(day, kind, targetHandle)`. |
+| `submit(day, matchKey, player, metric, proof)` | operator | `day` must be today (a match that ended before midnight is dropped after it). The metric is an `externalEuint16` the server encrypts with the relayer SDK, bound to (contract, operator). `met = metric <= N` (or `==`), `flag = flag OR met`, the encrypted count goes up on the first completion only. The flag is ACL'd to `player` (and the contract). Once per (match, player). `Submitted(day, player, matchKey, flagHandle)`. |
+| `requestReveal(day)` | anyone, after the day ends | `makePubliclyDecryptable` on N and the count; `RevealRequested(day, handles)`. |
+| `finalizeReveal(day, clear, proof)` | anyone | `FHE.checkSignatures` on `revealHandles(day)`, stores `target` and `completions`; `MissionRevealed`. A forged value reverts. |
+| `completedHandle(day, player)` | view | The player's flag; the web user-decrypts it ("Check my progress 🔒"). |
+
+**What leaks, what does not.** The first completion makes nothing public: the count is a
+ciphertext until the day ends. Every ranked match is submitted (losses as `NOT_MET`), so who was
+submitted says nothing about who won. A player learns one bit per match ("am I done?"), which is the
+game. Known limit: the operator could submit metrics for an address it controls and decrypt that
+flag to narrow N down; every submission is a public `Submitted` event, so such probing is visible on
+chain, and it can neither change N nor read anyone else's flag.
+
+**Game flow.** The worker (`ZAMA_MISSIONS_POLL_MS`, 5 min) opens today's mission and reveals
+yesterday's (`requestReveal` + public decryption + `finalizeReveal`). After each stored ranked match,
+realtime submits the metric of every player who queued with a linked EVM address, through the
+operator queue. The api serves `GET /zama/secret-mission` and `POST /zama/secret-mission/claim`: once
+N is public it recomputes the player's ranked matches of that day and pays the daily quest reward
+(10 credits, the quest claim path, once per day). The home hub shows the card.
+
+Gas and HCU on the FHEVM mock (worst case in `test/SecretMissions.ts`):
+
+| Call | Gas | HCU | HCU depth |
+| --- | ---: | ---: | ---: |
+| `setMission` (randEuint16 bounded, add) | 207,665 | 116,032 | 116,000 |
+| `submit` (fromExternal, le/eq, and/not/or, add) | 313,725 | 257,034 | 233,032 |
+| `requestReveal` | 102,356 | 0 | 0 |
+| `finalizeReveal` (checks the KMS proof) | 97,525 | 0 | 0 |
+
 ## Deploy to Sepolia
 
 ```bash
@@ -975,7 +1084,8 @@ an already deployed token, `DEPLOY_CONTRACTS=FogSkirm` to add Fog Skirm, which t
 arguments, `DEPLOY_CONTRACTS=SkillAuction` to add the sealed skill auctions, or
 `DEPLOY_CONTRACTS=BenchmarkSeeds` to add the on-chain benchmark seeds, or
 `DEPLOY_CONTRACTS=MatchPredictions` to add spectator predictions, `DEPLOY_CONTRACTS=SkirmBadges`
-to add the achievement badges, or `DEPLOY_CONTRACTS=SealedPolls` to add sealed
+to add the achievement badges, `DEPLOY_CONTRACTS=SecretMissions` to add the
+secret missions, not deployed yet, or `DEPLOY_CONTRACTS=SealedPolls` to add sealed
 community votes, which is not deployed yet), records them in
 `deployments/sepolia.json` (address, tx, block, constructor args; merged with what is already
 there) and regenerates `generated/index.ts`. Commit both files so the web and realtime pick up the
@@ -1035,6 +1145,11 @@ is `(credits, treasury, feeBps)`: the same `CREDITS_ADDRESS` and `TREASURY`, and
 on the sealed price, at most 1000; default 0). The api reads it with `ZAMA_ENABLED=1`
 (`/zama/rentals`); `ZAMA_RENTALS_ADDRESS` / `NEXT_PUBLIC_ZAMA_RENTALS_ADDRESS` override the address.
 
+SecretMissions' constructor (not deployed yet) is `(operator)`: `MISSIONS_OPERATOR` (default
+`MATCH_OPERATOR`, else the deployer; the worker and realtime sign with that account's key as
+`ZAMA_OPERATOR_PRIVATE_KEY`). Its targets are drawn on chain, so it takes nothing else.
+`ZAMA_MISSIONS_ADDRESS` / `NEXT_PUBLIC_ZAMA_MISSIONS_ADDRESS` override the address.
+
 SealedPolls (**not deployed yet**) takes `(operator)`: `POLLS_OPERATOR` (default `MATCH_OPERATOR`,
 else the deployer; the worker signs with that account's key as `ZAMA_OPERATOR_PRIVATE_KEY`). Until
 it is deployed `generated/index.ts` has `SealedPolls: null`, so the worker logs `sealedPolls: off`
@@ -1055,6 +1170,8 @@ npx hardhat verify --network sepolia <dropsAddress> <operator>
 npx hardhat verify --network sepolia <badgesAddress> <operator>
 npx hardhat verify --network sepolia <rentalsAddress> <creditsAddress> <treasury> <feeBps>
 npx hardhat verify --network sepolia <pollsAddress> <operator>
+npx hardhat verify --network sepolia <sealedDraftAddress>
+npx hardhat verify --network sepolia <secretMissionsAddress> <operator>   # once deployed
 ```
 
 (`scripts/verify-sources.ts` publishes every recorded contract, SeasonPrizes included, on Sourcify.)

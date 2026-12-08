@@ -12,14 +12,17 @@ import {
   createRedis,
   createDropGranter,
   createLadderOperator,
+  createSecretMissionOperator,
   createMatchSettler,
   createPredictionOperator,
+  createSealedDraftReader,
   createSealedMatchReader,
   createVault,
   enqueueRegistry,
   installCrashReporting,
   loadConfig,
   reportError,
+  sealedDraftConfig,
   zamaServerConfig,
 } from '@skirm/server';
 import { RealtimeModule } from './app.module';
@@ -80,6 +83,9 @@ async function bootstrap(): Promise<void> {
     externalTurns: new RedisExternalTurnStore(redis),
     // Sealed loadouts on Sepolia (ZAMA_ENABLED, SEPOLIA_RPC_URL, ZAMA_MATCH_ADDRESS): null when off.
     sealedMatches: createSealedMatchReader(zamaServerConfig(process.env)),
+    // Sealed draft on Sepolia (ZAMA_ENABLED, SEPOLIA_RPC_URL, ZAMA_DRAFT_ADDRESS; SealedDraft is not
+    // deployed yet, so null until it is or the address is set).
+    sealedDrafts: createSealedDraftReader(sealedDraftConfig(process.env)),
     // Sealed results settle on chain from the operator key (ZAMA_OPERATOR_PRIVATE_KEY): null when off
     // or when no key is set (that case logs a warning, never the key).
     matchSettler: createMatchSettler(process.env, log),
@@ -94,6 +100,9 @@ async function bootstrap(): Promise<void> {
     // Earned cosmetic drops (ZAMA_ENABLED, CosmeticDrops deployed, the same operator key): a drop is
     // granted on every 5th ranked win of a player with a linked address. Null when off.
     cosmeticDrops: createDropGranter(process.env, log),
+    // Secret missions (ZAMA_ENABLED, SecretMissions deployed, the same operator key): each stored ranked
+    // match's metric is encrypted and submitted for players with a linked address. Null when off.
+    secretMissions: createSecretMissionOperator(process.env, log),
     log,
   };
 
