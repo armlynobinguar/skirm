@@ -15,6 +15,7 @@ import type {
   BackingTxReader,
   BadgeMinter,
   BenchmarkJobData,
+  ZamaHealthMonitor,
   CosmeticsChain,
   DepositVerifier,
   DripDeps,
@@ -156,6 +157,8 @@ export interface ApiDeps {
    * a sealed tournament is refused with 404 `sealed_disabled`.
    */
   sealedTournaments?: SealedTournamentOperator;
+  /** Zama network health for GET /zama/health (ZAMA_ENABLED). Absent: the route answers 404. */
+  zamaHealth?: Pick<ZamaHealthMonitor, 'report'>;
   /**
    * Gas-sponsored first transactions (EIP-7702, docs/gas-sponsorship.md): only with ZAMA_ENABLED,
    * ZAMA_SPONSOR_KEY and ZAMA_SPONSOR_DELEGATE_ADDRESS. Absent: /zama/sponsor says it is off and
