@@ -1,13 +1,15 @@
 'use client';
 // The home hub: one lightbulb button over the Command deck that holds everything that is not the
 // deck itself, so home shows only the deck. It opens a panel with the first steps (while a new
-// player has them), the daily and weekly quests with the play streak, and the campaign and puzzles.
+// player has them), the daily and weekly quests with the play streak, the secret mission (Zama, when
+// on), and the campaign and puzzles.
 // The badge counts what wants a click: quests ready to claim and first steps left. Escape or a click
 // outside closes it; following a link inside closes it too.
 import { useEffect, useRef, useState } from 'react';
 import { CampaignStrip } from '@/features/campaign/CampaignStrip';
 import { FirstSteps, useFirstStepsLeft } from '@/features/onboarding/FirstSteps';
 import { PuzzlesStrip } from '@/features/puzzles/PuzzlesStrip';
+import { ZamaSecretMissionSlot } from '@/features/zama/missions/ZamaSecretMissionSlot';
 import type { Agent } from '@/lib/api/types';
 import { QuestsPanel, useClaimableQuests } from './QuestsPanel';
 import h from './hub.module.css';
@@ -75,6 +77,7 @@ export function HomeHub({ lead }: { lead: Agent | undefined }) {
       <div id="home-hub" className={h.panel} hidden={!open} role="dialog" aria-label="Quests, first steps and modes" data-testid="hub">
         <FirstSteps lead={lead} onNavigate={close} />
         <QuestsPanel bare />
+        <ZamaSecretMissionSlot />
         <section className={h.modes} aria-label="More modes">
           <CampaignStrip />
           <PuzzlesStrip />

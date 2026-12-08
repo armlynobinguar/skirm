@@ -6,7 +6,7 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SkirmBadges,AgentRentals,SealedPolls,SealedDraft,SealedTournament; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SkirmBadges,AgentRentals,SealedPolls,SealedDraft,SecretMissions,SealedTournament; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
@@ -16,7 +16,8 @@
  * badges, `AgentRentals` to add agent rentals with sealed
  * prices, `SealedPolls` to add sealed community votes, not
  * deployed yet, `SealedDraft` to add the sealed draft, which takes no
- * constructor arguments and is not deployed yet, or `SealedTournament` to add
+ * constructor arguments and is not deployed yet, `SecretMissions` to add
+ * the daily secret missions, not deployed yet, or `SealedTournament` to add
  * FHE-seeded tournament brackets, not deployed yet), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
@@ -63,6 +64,10 @@
  * the sealed price, at most 1000; default 0: the owner gets the whole price).
  * SealedPolls takes POLLS_OPERATOR (opens the weekly "Skill of the week" poll and keeps allowlists;
  * default MATCH_OPERATOR, else the deployer; the worker holds its key as ZAMA_OPERATOR_PRIVATE_KEY).
+ *
+ * SecretMissions (not deployed yet) takes MISSIONS_OPERATOR (opens each day's mission and submits the
+ * ranked metrics; default MATCH_OPERATOR, else the deployer; the server holds its key as
+ * ZAMA_OPERATOR_PRIVATE_KEY). Its targets are drawn on chain, so it needs nothing else.
  *
  * SealedTournament (not deployed yet) escrows cSKIRM entry fees and pays the prizes, so it takes the
  * same cSKIRM address and TOURNAMENT_OPERATOR (creates tournaments and records results; default
@@ -179,6 +184,8 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
       return [envAddress("POLLS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
     case "SealedDraft":
       return [];
+    case "SecretMissions":
+      return [envAddress("MISSIONS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
     case "SealedTournament": {
       const credits = envAddress("CREDITS_ADDRESS", contracts.ConfidentialSkirmCredits?.address ?? "");
       if (!credits) throw new Error("SealedTournament needs cSKIRM: deploy ConfidentialSkirmCredits first or set CREDITS_ADDRESS");

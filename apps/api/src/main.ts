@@ -15,6 +15,7 @@ import {
   createDropsReader,
   createZamaBadgeMinter,
   createRentalsReader,
+  createSecretMissionReader,
   createSealedTournamentOperator,
   createNearAdapters,
   createQueue,
@@ -66,6 +67,7 @@ async function main(): Promise<void> {
   // Achievement badges on Sepolia: only with ZAMA_ENABLED, SkirmBadges deployed and an operator key.
   const zamaBadges = createZamaBadgeMinter(process.env);
   const sealedRentals = createRentalsReader(process.env);
+  const secretMissions = createSecretMissionReader(process.env);
   const sealedTournaments = createSealedTournamentOperator(process.env);
   const deps: ApiDeps = {
     config: {
@@ -119,6 +121,8 @@ async function main(): Promise<void> {
     ...(zamaBadges ? { zamaBadges } : {}),
     // Agent rentals with sealed prices: only with ZAMA_ENABLED and AgentRentals deployed.
     ...(sealedRentals ? { sealedRentals } : {}),
+    // Secret missions on Sepolia: only with ZAMA_ENABLED and SecretMissions deployed.
+    ...(secretMissions ? { secretMissions } : {}),
     // Sealed tournament seeding: only with ZAMA_ENABLED, SealedTournament deployed and the operator key.
     ...(sealedTournaments ? { sealedTournaments } : {}),
     benchmarkQueue,

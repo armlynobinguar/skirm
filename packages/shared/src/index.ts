@@ -32,4 +32,5 @@ export * from './chain-read';
 export * from './private-ladder';
 export * from './cosmetic-drops';
 export * from './zama-badges';
+export * from './secret-missions';
 export * from './sealed-tournament';
