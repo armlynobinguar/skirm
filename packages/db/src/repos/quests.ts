@@ -92,6 +92,7 @@ export class QuestsRepo {
         ticks: r.ticks,
         tiers: (r.crews?.[team] ?? []).map((c) => c.tier),
         delivered: (team === 'A' ? r.scoreA : r.scoreB) ?? 0,
+        rivalDelivered: (team === 'A' ? r.scoreB : r.scoreA) ?? 0,
         talkSent: r.debriefs?.[team]?.talk?.sent ?? 0,
       });
     }

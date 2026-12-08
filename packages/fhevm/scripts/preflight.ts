@@ -37,6 +37,7 @@ async function main(): Promise<void> {
     AgentRentals: [placeholder, ethers.ZeroAddress, 0],
     SealedPolls: [placeholder],
     SealedDraft: [],
+    SecretMissions: [placeholder],
     SkillRoyalties: [placeholder, placeholder, [1_000_000n, 2_000_000n]],
   };
   let total = 0n;

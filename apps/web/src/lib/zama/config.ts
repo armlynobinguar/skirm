@@ -38,6 +38,8 @@ export interface ZamaConfig {
     polls?: HexAddress | null;
     /** SealedDraft: simultaneous encrypted draft bans (not deployed yet: null until it is, or the env override). */
     draft?: HexAddress | null;
+    /** SecretMissions: daily missions with an encrypted target (not deployed yet). */
+    missions?: HexAddress | null;
     /** SkillRoyalties: confidential cSKIRM royalties for skill writers (not deployed yet: null). */
     royalties?: HexAddress | null;
   };
@@ -81,6 +83,7 @@ export const zamaConfig: ZamaConfig = {
     // `?? null`: a generated module from before SealedPolls has no entry for it.
     polls: parseAddress(process.env.NEXT_PUBLIC_ZAMA_POLLS_ADDRESS) ?? sepolia.contracts.SealedPolls ?? null,
     draft: parseAddress(process.env.NEXT_PUBLIC_ZAMA_DRAFT_ADDRESS) ?? sepolia.contracts.SealedDraft ?? null,
+    missions: parseAddress(process.env.NEXT_PUBLIC_ZAMA_MISSIONS_ADDRESS) ?? sepolia.contracts.SecretMissions,
     royalties: parseAddress(process.env.NEXT_PUBLIC_ZAMA_ROYALTIES_ADDRESS) ?? sepolia.contracts.SkillRoyalties ?? null,
   },
   acl: parseAddress(process.env.NEXT_PUBLIC_ZAMA_ACL_ADDRESS) ?? SEPOLIA_ACL,
