@@ -38,6 +38,7 @@
       "../shared/src/sealed-rental.ts": "cjs",
       "../shared/src/sealed-polls.ts": "cjs",
       "../shared/src/secret-missions.ts": "cjs",
+      "../shared/src/sealed-tournament.ts": "cjs",
       "../shared/src/skill-royalties.ts": "cjs"
     }
   }

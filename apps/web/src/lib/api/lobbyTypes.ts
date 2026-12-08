@@ -58,6 +58,13 @@ export interface TournamentSummary {
   crewSize: number;
   /** Paid credits paid to the top finishers. */
   prizePool: number;
+  /** Seeded on Sepolia (SealedTournament): FHE-random bracket, entry and prizes in cSKIRM. */
+  sealed?: boolean;
+  /** Sealed: the entry fee in whole cSKIRM. */
+  entryFee?: number;
+  /** Sealed: the revealed seed (decimal) and the finalizeSeed transaction, once seeded. */
+  chainSeed?: string | null;
+  chainSeedTx?: string | null;
   status: TournamentStatus;
   champion: PlayerRef | null;
   createdAt: string;
@@ -81,8 +88,19 @@ export interface BracketMatch {
 
 export interface TournamentDetail extends TournamentSummary {
   rounds: number;
-  entries: { account: PlayerRef; seed: number | null; elo: number | null; place: number | null; prize: number }[];
+  entries: {
+    account: PlayerRef;
+    seed: number | null;
+    elo: number | null;
+    place: number | null;
+    prize: number;
+    /** Sealed: the seat's address, and whether its entry arrived (null until the seed is revealed). */
+    evmAddress?: string | null;
+    paid?: boolean | null;
+  }[];
   matches: BracketMatch[];
+  /** Sealed: the SealedTournament address (null when this server has it off) and the tournament's on-chain key. */
+  chain?: { contract: string | null; key: string } | null;
   /** Signed in: the caller's entry and the bracket lobby they have to play now. */
   you?: { joined: boolean; creator: boolean; place: number | null; prize: number; lobbyId: string | null };
 }
@@ -92,6 +110,9 @@ export interface CreateTournament extends Partial<Omit<LobbySettings, 'mapId'>> 
   size: 4 | 8 | 16;
   mapId: string;
   prizePool?: number;
-  /** The creator plays too (default true). */
+  /** The creator plays too (default true; never for a sealed one: seats are taken on chain). */
   join?: boolean;
+  /** Sealed seeding on Sepolia with a cSKIRM entry fee (whole cSKIRM). */
+  sealed?: boolean;
+  entryFee?: number;
 }
