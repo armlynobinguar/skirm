@@ -6,7 +6,7 @@
  *
  * Env: SEPOLIA_RPC_URL, DEPLOYER_PRIVATE_KEY (required on Sepolia), and optionally
  * DEPLOY_CONTRACTS (comma list, default every contract:
- * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SkirmBadges,AgentRentals,SealedPolls,SkillRoyalties; e.g.
+ * ConfidentialSkirmCredits,SkirmMatch,FogSkirm,SkillAuction,BenchmarkSeeds,MatchPredictions,PrivateLadder,CosmeticDrops,SeasonPrizes,SkirmBadges,AgentRentals,SealedPolls,SealedDraft,SkillRoyalties; e.g.
  * `SkirmMatch` to add it next to an already deployed token, `FogSkirm` to add the Fog Skirm mode,
  * which takes no constructor arguments, `SkillAuction` to add the sealed-bid skill auctions,
  * `BenchmarkSeeds` to add the on-chain benchmark seeds, `MatchPredictions` to add confidential
@@ -15,8 +15,9 @@
  * prize pools, `SkirmBadges` to add the soulbound achievement
  * badges, `AgentRentals` to add agent rentals with sealed
  * prices, `SealedPolls` to add sealed community votes, not
- * deployed yet, or `SkillRoyalties` to add confidential skill royalties,
- * not deployed yet), CREDITS_OWNER (defaults to the
+ * deployed yet, `SealedDraft` to add the sealed draft, which takes no
+ * constructor arguments and is not deployed yet, or `SkillRoyalties` to add
+ * confidential skill royalties, not deployed yet), CREDITS_OWNER (defaults to the
  * deployer), FAUCET_AMOUNT (base units, 6 decimals; default 1,000 cSKIRM), FAUCET_COOLDOWN_SECONDS
  * (default 86400), SEPOLIA_GAS_PRICE_GWEI (fixed fee and tip per gas, e.g. 0.05; default ethers').
  *
@@ -179,6 +180,8 @@ function constructorArgs(name: ContractName, deployer: HardhatEthersSigner, cont
     }
     case "SealedPolls":
       return [envAddress("POLLS_OPERATOR", envAddress("MATCH_OPERATOR", deployer.address))];
+    case "SealedDraft":
+      return [];
     case "SkillRoyalties": {
       const credits = envAddress("CREDITS_ADDRESS", contracts.ConfidentialSkirmCredits?.address ?? "");
       if (!credits) throw new Error("SkillRoyalties needs cSKIRM: deploy ConfidentialSkirmCredits first or set CREDITS_ADDRESS");
