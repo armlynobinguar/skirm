@@ -43,7 +43,7 @@ describe('checkZamaStatus', () => {
     ]);
     expect(s.services.every((r) => r.affects === '')).toBe(true);
     // The relayer is checked on the SDK's own keyurl route.
-    expect(fetch).toHaveBeenCalledWith('https://relayer.testnet.zama.org/v1/keyurl', expect.anything());
+    expect(fetch).toHaveBeenCalledWith('https://relayer.testnet.zama.org/v2/keyurl', expect.anything());
   });
 
   it('flags a stale RPC head as slow', async () => {

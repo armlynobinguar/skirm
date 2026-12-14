@@ -3,7 +3,7 @@
 // Confidential flows depend on three outside services, and when one is slow or down users see
 // confusing failures. The browser checks the two it talks to directly, cheaply:
 //   - the Sepolia RPC: one eth_getBlockByNumber('latest'), timed, plus how old that head block is;
-//   - the Zama relayer: GET <relayer>/v1/keyurl, the SDK's own first call (no WASM is loaded for it),
+//   - the Zama relayer: GET <relayer>/v2/keyurl, the SDK's own first call (no WASM is loaded for it),
 //     whose answer also lists the KMS key material, which stands in for the KMS.
 // The api adds what only the server sees (GET /zama/health: its operator account). The ok/slow/down
 // rules and thresholds live in @skirm/shared (zama-health.ts) so both sides rate things alike.
