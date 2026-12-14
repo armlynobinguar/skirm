@@ -142,6 +142,9 @@ if [ -z "${V2_BRAIN:-}" ]; then
 fi
 
 # ---------- images (only the ones being deployed, and only if missing for this tag) ----------
+# NEXT_PUBLIC_ZAMA_ENABLED is baked into the web image at build time, so a Zama build gets its own
+# image name: otherwise turning ZAMA_ENABLED on reuses this commit's non-Zama image.
+WEB_IMAGE=web-$ENV${ZAMA_ENABLED:+-zama}
 if [ "${SKIP_BUILD:-}" != 1 ]; then
   APPS=
   for s in migrate api worker realtime; do
@@ -151,9 +154,9 @@ if [ "${SKIP_BUILD:-}" != 1 ]; then
     g builds submit --region="$R" --config=docker/cloudbuild.yaml \
       --substitutions="^@^_REG=$REG@_TAG=$TAG@_APPS=$APPS" .
   fi
-  if deploying web && ! has_image "web-$ENV"; then
+  if deploying web && ! has_image "$WEB_IMAGE"; then
     g builds submit --region="$R" --config=docker/cloudbuild.web.yaml \
-      --substitutions="_REG=$REG,_TAG=$TAG,_IMAGE=web-$ENV,_API_URL=$API_URL,_WS_URL=$WS_URL,_PRIVY_APP_ID=$PRIVY_APP_ID,_NEAR_NETWORK=$NEAR_NETWORK,_SAMPLE_MATCH_ID=${SAMPLE_MATCH_ID:-},_ZAMA_ENABLED=${ZAMA_ENABLED:-}" .
+      --substitutions="_REG=$REG,_TAG=$TAG,_IMAGE=$WEB_IMAGE,_API_URL=$API_URL,_WS_URL=$WS_URL,_PRIVY_APP_ID=$PRIVY_APP_ID,_NEAR_NETWORK=$NEAR_NETWORK,_SAMPLE_MATCH_ID=${SAMPLE_MATCH_ID:-},_ZAMA_ENABLED=${ZAMA_ENABLED:-}" .
   fi
 fi
 
@@ -275,7 +278,7 @@ fi
 
 # ---------- 4. web ----------
 if deploying web; then
-  g run deploy "web-$ENV" --image="$REG/web-$ENV:$TAG" --region="$R" --port=3000 \
+  g run deploy "web-$ENV" --image="$REG/$WEB_IMAGE:$TAG" --region="$R" --port=3000 \
     --allow-unauthenticated --min-instances=0 --max-instances=1
 fi
 
