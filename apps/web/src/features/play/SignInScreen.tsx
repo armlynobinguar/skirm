@@ -38,6 +38,7 @@ import { JudgeModeButton } from '@/features/zama/tour/JudgeModeButton';
 import { ArenaCanvas } from '@/features/arena/ArenaCanvas';
 import { ZamaOnboardingSlot } from '@/features/zama/onboarding/ZamaOnboardingSlot';
 import { Showreel } from './Showreel';
+import { ZamaDisclaimer } from '@/components/shell/ZamaDisclaimer';
 
 /** The NEAR network the app talks to (NEXT_PUBLIC_NEAR_NETWORK), as shown in the badge (NEAR on only). */
 const NEAR_NETWORK_LABEL = config.near.network === 'mainnet' ? 'Mainnet' : 'Testnet';
@@ -445,6 +446,7 @@ export function SignInScreen() {
           </Link>
           .
         </p>
+        <ZamaDisclaimer className="s01-legal s01-disclaimer" />
       </main>
     </div>
   );
