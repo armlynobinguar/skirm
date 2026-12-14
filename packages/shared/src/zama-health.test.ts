@@ -47,6 +47,13 @@ describe('zama health thresholds', () => {
   it('rates the KMS by the key material the relayer lists', () => {
     expect(classifyKms(keyurl())).toBe('ok');
     expect(classifyKms(keyurl({ fhe_key_info: [] }))).toBe('down');
+    // relayer v2 shape (camelCase)
+    expect(
+      classifyKms({
+        status: 'succeeded',
+        response: { fheKeyInfo: [{ fhePublicKey: { dataId: 'pk', urls: ['https://keys.example/pk'] } }], crs: { '2048': { dataId: 'crs', urls: ['https://keys.example/crs'] } } },
+      }),
+    ).toBe('ok');
     expect(classifyKms(keyurl({ crs: {} }))).toBe('down');
     expect(classifyKms(keyurl({ crs: { '2048': { urls: [] } } }))).toBe('down');
     expect(classifyKms(null)).toBe('down');
@@ -69,8 +76,8 @@ describe('zama health thresholds', () => {
   });
 
   it('builds the keyurl from a relayer URL like the SDK does', () => {
-    expect(relayerKeyUrl()).toBe('https://relayer.testnet.zama.org/v1/keyurl');
-    expect(relayerKeyUrl('https://relayer.testnet.zama.org/')).toBe('https://relayer.testnet.zama.org/v1/keyurl');
+    expect(relayerKeyUrl()).toBe('https://relayer.testnet.zama.org/v2/keyurl');
+    expect(relayerKeyUrl('https://relayer.testnet.zama.org/')).toBe('https://relayer.testnet.zama.org/v2/keyurl');
     expect(relayerKeyUrl('https://r.example/v2')).toBe('https://r.example/v2/keyurl');
   });
 });

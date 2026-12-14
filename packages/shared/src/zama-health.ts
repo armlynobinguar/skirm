@@ -36,7 +36,7 @@ export const ZAMA_SEPOLIA_RELAYER_URL = 'https://relayer.testnet.zama.org';
  */
 export function relayerKeyUrl(base: string = ZAMA_SEPOLIA_RELAYER_URL): string {
   const url = base.trim().replace(/\/+$/, '');
-  return /\/v[12]$/.test(url) ? `${url}/keyurl` : `${url}/v1/keyurl`;
+  return /\/v[12]$/.test(url) ? `${url}/keyurl` : `${url}/v2/keyurl`;
 }
 
 const RANK: Record<ZamaCheckStatus, number> = { ok: 0, slow: 1, down: 2 };
@@ -69,16 +69,20 @@ export function classifyRelayer(probe: { latencyMs: number | null }): ZamaCheckS
 /**
  * The KMS, as far as a client can see it without decrypting anything: the keyurl answer lists the
  * FHE public key and the 2048-bit CRS the KMS generated, each with a download URL (the SDK reads
- * response.fhe_key_info[0].fhe_public_key.urls[0] and response.crs['2048'].urls[0]). Both present
+ * response.fheKeyInfo[0].fhePublicKey.urls[0] (v1: fhe_key_info/fhe_public_key) and response.crs['2048'].urls[0]). Both present
  * is ok; an answer without them (or no answer) is down, since nothing can be encrypted then. A
  * decryption is the only full test, which the flows themselves do.
  */
 export function classifyKms(keyurlBody: unknown): ZamaCheckStatus {
   const r = (keyurlBody as { response?: Record<string, unknown> } | null)?.response;
-  const keys = r?.fhe_key_info as { fhe_public_key?: { urls?: unknown } }[] | undefined;
+  // Relayer v2 answers in camelCase (fheKeyInfo[0].fhePublicKey), v1 in snake_case.
+  const keys = (r?.fheKeyInfo ?? r?.fhe_key_info) as
+    | { fhePublicKey?: { urls?: unknown }; fhe_public_key?: { urls?: unknown } }[]
+    | undefined;
+  const pk = keys?.[0]?.fhePublicKey ?? keys?.[0]?.fhe_public_key;
   const crs = (r?.crs as Record<string, { urls?: unknown }> | undefined)?.['2048'];
   const hasUrl = (u: unknown) => Array.isArray(u) && u.length > 0 && typeof u[0] === 'string';
-  return Array.isArray(keys) && hasUrl(keys[0]?.fhe_public_key?.urls) && hasUrl(crs?.urls) ? 'ok' : 'down';
+  return Array.isArray(keys) && hasUrl(pk?.urls) && hasUrl(crs?.urls) ? 'ok' : 'down';
 }
 
 /** The operator account: its balance (low or not) and its unmined transactions (null: unknown). */
