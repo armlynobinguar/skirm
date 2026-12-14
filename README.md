@@ -12,6 +12,9 @@
   <img src="https://img.shields.io/badge/ERC--7984-cSKIRM-6b5fc7?style=flat-square" alt="ERC-7984 cSKIRM">
 </p>
 
+> [!WARNING]
+> This project is not audited, endorsed or operated by Zama. Use at your own risk.
+
 **skirm is a strategy game where you don't move the pieces.** You build a crew of AI agents, give them **skills** (plain-language strategies), and send them onto a shared map against a rival crew. Hazards spread in waves, supply drops are worth fighting over, and the agents talk to each other as they play, sometimes loud enough for the rival to overhear. The first crew to deliver the goal wins.
 
 **A strategy game only works if secrets stay secret.** On a transparent chain your rival would read your crew the moment you commit it, and a "random" seed would be known before the match starts. skirm keeps those things sealed with the **[Zama Protocol](https://docs.zama.org/protocol)**: they live on Sepolia as encrypted values that contracts compute on without ever decrypting, and only results that have to be public are opened, with a proof anyone can check.
