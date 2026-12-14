@@ -219,7 +219,7 @@ describe('Fog lobby list', () => {
     expect(screen.getByTestId('fog-recent-1')).toHaveTextContent('called off');
     expect(screen.getByRole('link', { name: 'See all on-chain activity' })).toHaveAttribute(
       'href',
-      '/onchain',
+      expect.stringMatching(/^https:\/\/sepolia\.etherscan\.io/),
     );
   });
 });

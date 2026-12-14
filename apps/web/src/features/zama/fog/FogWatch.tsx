@@ -22,7 +22,7 @@ import {
 } from './fog';
 import { FogBoard } from './FogBoard';
 import { frameTiles, verifyFogReplay, type FogFrame } from './replay';
-import { ONCHAIN_PATH, fmtClock, spectatorContents, turnText, type FogWatchApi } from './watch';
+import { onchainActivityUrl, fmtClock, spectatorContents, turnText, type FogWatchApi } from './watch';
 import s from './fog.module.css';
 
 const DIRS = ['stay', 'north', 'east', 'south', 'west'];
@@ -160,9 +160,9 @@ function Footer({ gameId }: { gameId: bigint }) {
       <Link href={routes.fog(String(gameId))} className={s.linkish}>
         Open as a player
       </Link>
-      <Link href={ONCHAIN_PATH} className={s.linkish}>
+      <a href={onchainActivityUrl()} className={s.linkish} target="_blank" rel="noreferrer">
         All on-chain activity
-      </Link>
+      </a>
     </p>
   );
 }

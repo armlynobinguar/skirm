@@ -5,6 +5,7 @@
 import { FogSkirmAbi } from '@skirm/fhevm/generated';
 import { FOG_MAX_ROUNDS, fogStart, fogTile, type FogSide } from '@skirm/shared';
 import { Contract, type ContractRunner } from 'ethers';
+import { zamaConfig } from '@/lib/zama/config';
 import { fogAddress, fogApi, type FogApi, type FogGame } from './fog';
 import type { FogTileContents } from './replay';
 
@@ -87,7 +88,10 @@ export const fmtClock = (sec: number) =>
   `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
 
 /**
- * The /onchain page (every Zama contract's live activity). It is built in its own change, which adds
- * routes.onchain; until then this is the one hand-written path, so swap it for routes.onchain() then.
+ * Every FogSkirm transaction, on Etherscan: the game's whole on-chain history, readable by anyone.
+ * (There is no /onchain page in the app; this used to point at one and 404ed.)
  */
-export const ONCHAIN_PATH = '/onchain';
+export function onchainActivityUrl(): string {
+  const address = zamaConfig.contracts.fog;
+  return address ? `${zamaConfig.explorerUrl}/address/${address}` : zamaConfig.explorerUrl;
+}

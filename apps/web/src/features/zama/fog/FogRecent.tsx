@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { routes } from '@/lib/routes';
 import { errorMessage } from '@/features/zama/credits/CSkirmBalance';
 import type { FogGame } from './fog';
-import { ONCHAIN_PATH, gameLinks, recentGames, type FogWatchApi } from './watch';
+import { onchainActivityUrl, gameLinks, recentGames, type FogWatchApi } from './watch';
 import s from './fog.module.css';
 
 function statusText(g: FogGame): string {
@@ -80,9 +80,9 @@ export function FogRecent({
       ) : null}
       <p className={s.note}>
         Every game is public on Sepolia.{' '}
-        <Link href={ONCHAIN_PATH} className={s.linkish}>
+        <a href={onchainActivityUrl()} className={s.linkish} target="_blank" rel="noreferrer">
           See all on-chain activity
-        </Link>
+        </a>
       </p>
     </section>
   );
