@@ -115,7 +115,7 @@ RUN set -eu; \
           || { echo "apps/web/.next/standalone/apps/web/server.js was not produced" >&2; exit 1; }; \
         mkdir -p /out && cp -R apps/web/.next/standalone/. /out/; \
         cp -R apps/web/.next/static /out/apps/web/.next/static; \
-        if [ -d apps/web/public ]; then cp -R apps/web/public /out/apps/web/public; fi; \
+        if [ -d apps/web/public ]; then mkdir -p /out/apps/web/public && cp -R apps/web/public/. /out/apps/web/public/; fi; \
         exit 0 ;; \
       *) echo "APP build-arg must be api, worker, realtime, migrate or web (got '${APP:-}')" >&2; exit 1 ;; \
     esac; \
