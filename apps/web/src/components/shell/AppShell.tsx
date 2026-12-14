@@ -10,6 +10,7 @@ import { MusicPlayer } from './MusicPlayer';
 import { NotesAside } from './NotesAside';
 import { RouteWipe } from './RouteWipe';
 import { TopBar } from './TopBar';
+import { ZamaDisclaimer } from './ZamaDisclaimer';
 
 export function AppShell({ children }: { children: ReactNode }) {
   return (
@@ -22,6 +23,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main id="main" className="app-main" tabIndex={-1}>
         {children}
       </main>
+      <ZamaDisclaimer />
       <RouteWipe />
       <NotesAside />
       <GlobalKeys />

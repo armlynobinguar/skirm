@@ -102,6 +102,13 @@ describe('S01 Sign in', () => {
     expect(within(screen.getByTestId('s01-media')).getByRole('img')).toHaveAttribute('src', '/media/gameplay.gif');
   });
 
+  it('shows the Zama disclaimer the Developer Program requires', () => {
+    renderWithProviders(<SignInScreen />);
+    expect(screen.getByTestId('zama-disclaimer')).toHaveTextContent(
+      'This project is not audited, endorsed or operated by Zama. Use at your own risk.',
+    );
+  });
+
   it('Start a practice match signs in with the typed handle, then opens practice vs the bot', async () => {
     const { user, router } = renderWithProviders(<SignInScreen />);
     await user.type(screen.getByLabelText('Handle'), 'ada');
